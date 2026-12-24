@@ -17,11 +17,15 @@ class T(unittest.TestCase):
         with self.assertRaises(n.Stop): n.check_backup(b"\xff" * MB4)
         with self.assertRaises(n.Stop): n.check_backup(b"a")
         d = bytearray(b"\xff" * MB4); d[0x8000:0x8002] = b"\xaa\x50"; d[0x8020:0x8022] = b"\xaa\x50"; self.assertEqual(n.check_backup(d), 2)
+    def test_installed(self):
+        fw = (n.HERE / "nexus-probe.bin").read_bytes(); self.assertEqual(n.app_info(fw), ("nexus_probe", n.VERSION)); self.assertIsNone(n.app_info(b"\xff" * 0x21000)); self.assertIsNone(n.app_info(b"\xe9"))
+        p = n.update_parts(fw, fw[:0x21000]); self.assertEqual(p, [(0, 0x9000), (0xF000, len(fw) - 0xF000)]); other = bytearray(fw[:0x21000]); other[0x8010] ^= 1
+        self.assertIsNone(n.update_parts(fw, bytes(other))); self.assertIsNone(n.update_parts(fw, b"\xff" * 0x21000)); self.assertEqual(set(fw[0x9000:0xF000]), {255})
     def test_sanitize(self):
-        ls = ['1 < @{"t":"ap","bssid":"a0:b1:c2:d3:e4:f5","ssid":"Familie Muster","dev":"Flurkamera"}', '2 < @{"t":"host","mac":"a0:b1:c2:d3:e4:f5","ip":"192.168.178.20","ports":[80]}', '3 < @{"t":"bt","addr":"d2:00:00:00:00:01","name":"Annas iPhone"}', "4 MAC: A0:B1:C2:D3:E4:F5", '5 < @{"t":"pair"} Code: 123456', '6 < @{"t":"ap","ssid":"Fam', "7 Code: 99"]
+        ls = ['1 < @{"t":"ap","bssid":"a0:b1:c2:d3:e4:f5","ssid":"Familie Muster","dev":"Flurkamera","rssi":[-70,-60,-50]}', '2 < @{"t":"host","mac":"a0:b1:c2:d3:e4:f5","ip":"192.168.178.20","ports":[80]}', '3 < @{"t":"bt","addr":"d2:00:00:00:00:01","name":"Annas iPhone"}', "4 MAC: A0:B1:C2:D3:E4:F5", '5 < @{"t":"pair"} Code: 123456', '6 < @{"t":"ap","ssid":"Fam', "7 Code: 99", '8 < @{"t":"mdns","ip":"192.168.178.20","raw":"4f6d61"}', '9 < @{"t":"upnp","ip":"192.168.178.20","name":"Omas TV","mfr":"Geheim","neu":["Listentext",7]}', '10 < @{"t":"bt","addr":"d2:00:00:00:00:01","kind":"static","adv":"416e6e6173","rsp":"416e"}']
         s = "\n".join(n.sanitize(ls))
-        for x in ("Muster", "Flurkamera", "Annas", "d3:e4", "D3:E4", "192.168", "123456", "Fam", "99"): self.assertNotIn(x, s)
-        self.assertEqual(s.count("Geraet-1"), 3); self.assertIn("a0:b1:c2", s)
+        for x in ("Muster", "Flurkamera", "Annas", "d3:e4", "D3:E4", "192.168", "123456", "Fam", "99", "4f6d61", "Oma", "Geheim", "Listentext", "416e"): self.assertNotIn(x, s)
+        self.assertEqual(s.count("Geraet-1"), 3); self.assertIn("a0:b1:c2", s); self.assertIn("[-70, -60, -50]", s); self.assertIn("static", s)
     def test_judge(self):
         self.assertTrue(all(r[1] in ("fehlt", "ok") for r in n.judge([]))); ev = [{"t": "soak_end", "rounds": 8, "free_change": -9000}, {"t": "note", "text": "loss n=300 cuts=5 missing=2 x"}, {"t": "wifi", "error": "no_mem"}]
         r = {a: b for a, b, _ in n.judge(ev)}; self.assertEqual(r["Dauerlauf"], "auffällig"); self.assertEqual(r["Verbindungsabrisse"], "auffällig"); self.assertEqual(r["WLAN-Messung"], "auffällig")

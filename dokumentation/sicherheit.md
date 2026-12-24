@@ -1,46 +1,48 @@
 # Sicherheit des Zwischenspeichers und der Daten
 
-Stand 0.3.2. Geprüft in Softwaretests und Emulator, nicht auf echter Hardware.
+Stand 0.4.0. Geprüft in Softwaretests und Emulator, nicht auf echter Hardware.
 
 ## Verschlüsselung
 
 Die beiden Browser verschlüsseln untereinander, der Stick transportiert nur. Jeder Browser erzeugt ein eigenes Schlüsselpaar, der geheime Teil verlässt ihn nie und steht in keiner Sicherung. Verwendet wird TweetNaCl (X25519, XSalsa20-Poly1305), weil Safari auf `http://192.168.4.1` keine eingebaute Verschlüsselung anbietet.
 
-Ein Schlüssel auf dem Stick selbst hätte wenig genützt: Er läge im selben Flash wie die Daten. Der Ausweg über eFuses ist unumkehrbar und würde die Rückkehr zur alten Firmware verhindern.
+Der Stick hat ein eigenes Schlüsselpaar, um Geräte wiederzuerkennen. Es liegt im selben Flash wie die Daten und öffnet deshalb keine davon. Der Ausweg über eFuses ist unumkehrbar und würde die Rückkehr zur alten Firmware verhindern.
 
 Sichtbar bleiben dem Stick: Kennungen, Anzahl der Änderungen, Paketgröße und Zeitpunkt.
 
-## Zugriff durch andere Smartphones
+## Zugriff durch andere Geräte
+
+Koppeln allein genügt nicht. Jeder Browser braucht eine **Zulassung**: Stick und iPhone zeigen denselben Code, erst Taste A am Stick lässt ihn zu. Danach weist er sich bei jeder Verbindung mit einem neuen kryptografischen Nachweis aus ([Protokoll](protokoll.md)).
 
 | Weg | Schutz |
 | --- | --- |
-| Bluetooth | Kopplung mit sechsstelligem Zufallscode, der nur auf dem Display steht; ohne sie kein Lesen und kein Schreiben |
-| WLAN | WPA2, zufälliges Passwort mit 12 Zeichen (59 Bit), nur ein Gerät gleichzeitig, nur die eigene Seite darf die Verbindung öffnen |
-| Abgleich | Zustimmung in jedem Browser, 12-stelliger Vergleichscode, an den Schlüssel gebunden |
-| Fremdes, trotzdem verbundenes Handy | kann den Stick steuern, Pakete löschen und noch nicht abgeholte Messwerte abrufen und verwerfen, aber keine Pakete entschlüsseln. **Offen**, siehe [S1 und S2](offene-punkte.md) |
+| Bluetooth | Kopplung mit sechsstelligem Zufallscode vom Display, dazu die Zulassung |
+| WLAN | WPA2, zufälliges Passwort mit 12 Zeichen (59 Bit, in der App erneuerbar), nur ein Gerät gleichzeitig, dazu die Zulassung |
+| Nicht zugelassenes Gerät | bekommt keine Daten, kein Befehl wirkt, nach 90 Sekunden wird es getrennt |
+| Zugelassenes anderes Gerät | sieht und löscht nur Pakete von sich und an sich, kann keine Zulassung fälschen |
+| Abgleich | Zustimmung in jedem Browser, an den Schlüssel gebunden |
+| USB | Ohne Freigabe am Stick (Taste A) nur Versionsangaben und Akkustand |
 
-Bis 0.3.1 bestand das WLAN-Passwort aus 10 Ziffern. Das war nach einem Mitschnitt in Stunden zu erraten. Beim Update entsteht ein neues.
+Bis zu sechs Browser sind möglich, der am längsten ungenutzte weicht. Unter Daten → Zugelassene Geräte lässt sich jeder einzeln entfernen, samt Kopplung und seinen Paketen.
 
-**Grenze:** Wer den Stick in der Hand hält, kann sich koppeln, weil er das Display sieht. Er sieht dann neue Messungen, aber keine älteren Daten. Die USB-Schnittstelle gibt Messungen im Klartext aus.
+**Geprüft im Emulator:** 18 Befehle ohne Zulassung, mit falschem und mit erfundenem Nachweis blieben ohne Antwort und Wirkung. Rund 9.000 zufällige und beschädigte Nachrichten, mit und ohne Zulassung, führten zu keinem Absturz. Die verbleibenden Grenzen stehen unter [Offene Punkte](offene-punkte.md).
+
+## Noch nicht übertragene Messwerte
+
+- **Neustart, Absturz, Verbindungsabriss:** Sie bleiben im Arbeitsspeicher des Sticks und werden beim nächsten Start geprüft übernommen.
+- **Ausschalten, leerer Akku, Abschalten nach 10 Minuten ohne Verbindung:** Der Stick schreibt sie vorher verschlüsselt in den Flash (AES-256, HMAC-SHA512). Öffnen kann sie nur der Browser, der zuletzt angemeldet war.
+- **Plötzlicher Stromverlust:** Sie gehen verloren. Dauerndes Schreiben würde den Flash abnutzen und die Funkmessung stören.
+
+Jeder Datensatz hat eine eindeutige Nummer. Kommt er doppelt an, wird er einmal gespeichert.
 
 ## Löschen und Bereinigen
 
-- **Nach der Übergabe:** Der Stick löscht den ganzen Bereich physisch, das Verzeichnis zuerst, und liest zur Kontrolle nach. Bleibt etwas stehen, meldet die App das. Der Bereich ist direkt adressiert, es gibt also keine versteckten Kopien wie auf einer SSD.
-- **Nach 7 Tagen:** Beim nächsten Verbinden verfällt ein nicht abgeholtes Paket.
-- **Nach 20 Starts ohne Abholung:** Der Stick löscht auch ohne iPhone.
-- **Nach einem Stromausfall beim Löschen oder Übertragen:** Reste verschwinden beim nächsten Start.
+- **Nach der Übergabe:** Der Stick löscht den ganzen Bereich physisch, das Verzeichnis zuerst, und liest zur Kontrolle nach. Der Bereich ist direkt adressiert, es gibt also keine versteckten Kopien wie auf einer SSD.
+- **Ein neues Paket ersetzt das alte erst, wenn es vollständig und geprüft ist.**
+- **Nach 28 Starts oder Betriebsstunden** verfällt ein nicht abgeholtes Paket. Der Stick zählt selbst, eine falsche Uhrzeit im iPhone hat keine Wirkung.
+- **Nach einem Stromausfall beim Löschen oder Übertragen:** Reste verschwinden beim nächsten Start, ebenso Pakete an entfernte Geräte.
 
 Ein ausgeschalteter Stick kann nichts löschen. Bis zum nächsten Start schützt allein die Verschlüsselung.
-
-## Kosten der Verschlüsselung
-
-| | Messwert | Herkunft |
-| --- | --- | --- |
-| RAM auf dem Stick | +80 Byte | Vergleich der Builds 0.3.1 und 0.3.2 |
-| Flash auf dem Stick | +14 KB, 30 % des Platzes bleiben frei | wie oben |
-| Paketgröße | +41 Byte | Softwaretest |
-| Rechenzeit | 4 ms für 76 KB | am PC, auf dem iPhone offen |
-| Akku des Sticks | kein Rechenaufwand, nur 41 Byte mehr Funk | Ableitung, Messung offen |
 
 ## Browserdaten
 

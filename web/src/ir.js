@@ -86,6 +86,13 @@ export function encode(signal, { toggle = 0, hold = 0 } = {}) {
   }
   return checked({ hz: p.hz, us });
 }
+/** For a held key: {hz, us, first}. The first `first` times (with pause) are sent once, the rest (with pause) repeats on the stick, so nothing depends on the radio link. */
+export function encodeHold(signal, { toggle = 0 } = {}) {
+  const one = encode(signal, { toggle }), p = PROTOCOLS[signal.protocol], sum = l => l.reduce((x, y) => x + y, 0);
+  if (!p) { const us = [...one.us, 40000]; return us.length * 2 > MAX_ENTRIES ? null : { hz: one.hz, us: [...us, ...us], first: us.length }; }   // recorded signal: as a whole
+  const frame = p.make(signal.address, signal.command, toggle), next = p.repeat ?? frame, pause = f => Math.max(p.gap ?? p.period - sum(f), 5000);
+  const us = [...one.us, pause(frame)]; return { hz: p.hz, us: [...us, ...next, pause(next)], first: us.length };
+}
 function checked(out) {
   if (out.us.length % 2 === 0) out.us.pop();
   if (!out.us.length || out.us.length > MAX_ENTRIES) throw new Error(`Signal hat ${out.us.length} Zeiten, erlaubt sind 1 bis ${MAX_ENTRIES}`);
@@ -141,9 +148,15 @@ export function parsePronto(text) {
 // Uniform German key names and a sensible order, independent of how a source spells a key.
 const KEYS = [['Ein/Aus', /^(power|pwr|power_?toggle|on_?off|tv_?power)$/], ['Ein', /^(on|power_?on)$/], ['Aus', /^(off|power_?off)$/], ['Quelle', /^(source|input|av|tv_av)$/], ['Stumm', /^mute$/],
   ['Lauter', /^vol(ume)?_?(up|plus|\+)$/], ['Leiser', /^vol(ume)?_?(dn|down|minus|-)$/], ['Programm +', /^(ch|chan|channel)_?(next|up|plus|\+)$/], ['Programm −', /^(ch|chan|channel)_?(prev|dn|down|minus|-)$/],
-  ['Hoch', /^(nav_?)?up$/], ['Runter', /^(nav_?)?down$/], ['Links', /^(nav_?)?left$/], ['Rechts', /^(nav_?)?right$/], ['OK', /^(ok|enter|select)$/], ['Zurück', /^(back|return)$/], ['Startseite', /^(home|smart_?hub)$/], ['Menü', /^menu$/], ['Info', /^info$/], ['Verlassen', /^exit$/], ['Programmführer', /^(guide|epg)$/],
+  ['Hoch', /^((nav_?)?up|up_arrow)$/], ['Runter', /^((nav_?)?down|down_arrow)$/], ['Links', /^((nav_?)?left|left_arrow)$/], ['Rechts', /^((nav_?)?right|right_arrow)$/], ['OK', /^(ok|enter|select)$/], ['Zurück', /^(back|return)$/], ['Startseite', /^(home|smart_?hub)$/], ['Menü', /^menu$/], ['Info', /^info$/], ['Verlassen', /^exit$/], ['Programmführer', /^(guide|epg)$/],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(n => [String(n), new RegExp(`^(num_?|digit_?)?${n}$`)]),
-  ['Wiedergabe', /^play$/], ['Pause', /^pause$/], ['Wiedergabe/Pause', /^play_?pause$/], ['Stopp', /^stop$/], ['Rot', /^red$/], ['Grün', /^green$/], ['Gelb', /^yellow$/], ['Blau', /^blue$/]];
+  ['Wiedergabe', /^play$/], ['Pause', /^pause$/], ['Wiedergabe/Pause', /^play_?pause$/], ['Stopp', /^stop$/], ['Rot', /^red$/], ['Grün', /^green$/], ['Gelb', /^yellow$/], ['Blau', /^blue$/],
+  ['Vor', /^next$/], ['Zurück (Titel)', /^prev(ious)?$/], ['Vorspulen', /^(ff|fast_?fo(rward)?|forward)$/], ['Rückspulen', /^(rew|rewind|rearward|fast_?ba(ck(ward)?)?)$/], ['Aufnahme', /^rec(ord)?$/], ['Wiederholen', /^repeat$/], ['Zufall', /^(random|shuffle)$/], ['Auswerfen', /^(eject|open_?close)$/],
+  ...[1, 2, 3, 4].map(n => [`HDMI ${n}`, new RegExp(`^hdmi_?${n}$`)]), ['HDMI', /^hdmi$/], ['USB', /^usb$/], ['Bluetooth', /^(bluetooth|bt)$/], ['Optisch', /^opt(ical)?$/], ['Koaxial', /^coax(ial)?$/], ['AUX', /^aux$/], ['AUX 1', /^aux_?1$/], ['AUX 2', /^aux_?2$/], ['CD', /^cd$/], ['DVD', /^dvd$/], ['TV', /^tv$/], ['VGA', /^vga$/], ['Phono', /^phono$/], ['Radio', /^(tuner|radio)$/], ['UKW', /^fm$/],
+  ['Netflix', /^netflix$/], ['YouTube', /^youtube$/], ['Prime Video', /^prime_?video$/], ['Suche', /^search$/], ['Einstellungen', /^(settings?|setup)$/], ['Optionen', /^options?$/], ['Untertitel', /^(subtitles?|cc)$/], ['Videotext', /^(text|txt)$/], ['Tonspur', /^audio$/], ['Bildmodus', /^picture_?mode$/], ['Bildformat', /^aspect(_ratio)?$/], ['Zoom', /^zoom$/], ['Trapezkorrektur', /^keystone$/], ['Standbild', /^freeze$/], ['Bild aus', /^blank$/], ['Fokus', /^focus$/],
+  ['Bass +', /^bass_?(up|\+)$/], ['Bass −', /^bass_?(dn|down|-)$/], ['Höhen +', /^treble_?(up|\+)$/], ['Höhen −', /^treble_?(dn|down|-)$/], ['Klangregler', /^eq$/], ['Raumklang', /^surround$/],
+  ['Wärmer', /^temp(erature)?_?(up|\+)$/], ['Kälter', /^temp(erature)?_?(dn|down|-)$/], ['Schwenken', /^(swing|oscillat(e|ion)|rotation)$/], ['Stufe', /^(speed|fan_speed)$/], ['Schneller', /^speed_?(up|\+)$/], ['Langsamer', /^speed_?(dn|down|-)$/], ['Heller', /^bright(ness)?_?(up|\+)$/], ['Dunkler', /^bright(ness)?_?(dn|down|-)$/],
+  ['Betriebsart', /^mode$/], ['Anzeige', /^display$/], ['Dimmer', /^dimmer$/], ['Einschlaftimer', /^sleep$/], ['Timer', /^timer$/], ['Uhr', /^clock$/], ['Nacht', /^night(_mode)?$/], ['Löschen', /^clear$/], ['Zurücksetzen', /^reset$/]];
 export function keyInfo(name) {
   const n = name.trim().toLowerCase().replace(/[\s/]+/g, '_'), i = KEYS.findIndex(([, r]) => r.test(n));
   return i < 0 ? { label: name.replaceAll('_', ' '), rank: 999 } : { label: KEYS[i][0], rank: i };
@@ -157,7 +170,7 @@ export function powerVariants(profiles) {
     const k = JSON.stringify(b.signal), v = m.get(k) ?? { button: b, weight: 0, profiles: [] };
     v.profiles.push(p); v.weight += p.seen?.[0] ?? 1; m.set(k, v);
   }
-  const useful = p => new Set(p.buttons.map(b => keyInfo(b.name).rank).filter(r => r < 999)).size;
+  const useful = p => new Set(p.buttons.map(b => keyInfo(b.name).rank).filter(r => r < 40)).size;
   return [...m.values()].map(v => ({ ...v, profiles: v.profiles.sort((a, b) => useful(b) - useful(a)) })).sort((a, b) => b.weight - a.weight);
 }
 /** Compact form of data/ir-basics.json -> profiles. */

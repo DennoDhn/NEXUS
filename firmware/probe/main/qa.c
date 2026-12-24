@@ -24,7 +24,7 @@ void heap_watch(bool on, const char *tag) {
 void qa_soak(int rounds) {
     size_t f0 = 0, l0 = 0; heap_watch(true, ""); int done = 0;
     for (; done < rounds && !nx_stop; done++) {
-        scan_stat_t w = wifi_scan(false); int b = nx_mode == MODE_BLE ? ble_scan(5, false) : -1;
+        scan_stat_t w = wifi_scan(1, false); int b = nx_mode == MODE_BLE ? ble_scan(5, false) : -1;
         if (done == 1) { f0 = freeb(); l0 = large(); }           // the first round allocates permanent buffers
         nx_out("soak", "\"round\":%d,\"aps\":%d,\"wifi_err\":%d,\"bt\":%d,\"free\":%u,\"largest\":%u", done + 1, w.aps, w.err, b, (unsigned)freeb(), (unsigned)large());
     }
@@ -49,7 +49,7 @@ void qa_coex(int rounds) {
     heap_watch(true, "");
     for (int i = 0; i < rounds * 4 && !nx_stop; i++) {
         bool busy = i % 4 == 1 || i % 4 == 2; if (busy) fill(true);
-        scan_stat_t w = wifi_scan(false); if (busy) fill(false);
+        scan_stat_t w = wifi_scan(1, false); if (busy) fill(false);
         nx_out("coex", "\"i\":%d,\"busy\":%d,\"aps\":%d,\"frames\":%d,\"ms\":%d,\"err\":%d,\"connected\":%d", i, busy, w.aps, w.frames, w.ms, w.err, nx_connected());
     }
     heap_watch(false, "coex"); nx_out("coex_end", "\"rounds\":%d", rounds);
@@ -60,7 +60,7 @@ void qa_loss(int n) {                                            // the phone cu
     nx_out("loss_end", "\"n\":%d,\"refused\":%d", n, refused);
 }
 void qa_bench(void) {                                            // Bluetooth never started: reference for the coexistence comparison
-    for (int i = 0; i < 6 && !nx_stop; i++) { scan_stat_t w = wifi_scan(false); nx_out("bench", "\"i\":%d,\"aps\":%d,\"frames\":%d,\"ms\":%d,\"err\":%d,\"free\":%u,\"largest\":%u", i, w.aps, w.frames, w.ms, w.err, (unsigned)freeb(), (unsigned)large()); }
+    for (int i = 0; i < 6 && !nx_stop; i++) { scan_stat_t w = wifi_scan(1, false); nx_out("bench", "\"i\":%d,\"aps\":%d,\"frames\":%d,\"ms\":%d,\"err\":%d,\"free\":%u,\"largest\":%u", i, w.aps, w.frames, w.ms, w.err, (unsigned)freeb(), (unsigned)large()); }
 }
 void qa_energy(void) {
     nx_power_t p;
@@ -84,7 +84,7 @@ void batt_run(int profile) {
     esp_partition_erase_range(sp, 0, SPOOL_BATT);
     int64_t t0 = esp_timer_get_time(); board_backlight(false);
     for (size_t off = 0; off + sizeof(batt_t) <= SPOOL_BATT && !nx_stop; off += sizeof(batt_t)) {
-        int aps = 0xFFFF; if (profile == 1) aps = wifi_scan(false).aps;   // 0: only reachable over Bluetooth, 1: one Wi-Fi scan per 30 s
+        int aps = 0xFFFF; if (profile == 1) aps = wifi_scan(1, false).aps;   // 0: only reachable over Bluetooth, 1: one Wi-Fi scan per 30 s
         float s = 0; int n = 0;
         while (esp_timer_get_time() - t0 < (int64_t)(off / sizeof(batt_t) + 1) * 30000000 && !nx_stop) {
             if (!board_power_read(&p)) { s += p.ibat_ma; n++; if (p.vbus_ok) nx_stop = true; }

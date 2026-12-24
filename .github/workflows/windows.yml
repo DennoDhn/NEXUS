@@ -10,8 +10,8 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - run: cd web && npm run build
       - name: Firmware bauen (ESP-IDF 5.5.7)
@@ -21,7 +21,7 @@ jobs:
             idf.py -C firmware/ident -B /tmp/ident build && cp /tmp/ident/nexus_ident.bin tools/nexus-ident.bin
             idf.py -C firmware/probe -B /tmp/probe build && cd /tmp/probe && python -m esptool --chip esp32 merge_bin -o /w/tools/nexus-probe.bin @flash_args'
           cd tools && sha256sum nexus-probe.bin | sudo tee nexus-probe.sha256 && ls -l *.bin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: firmware, path: tools/nexus-*, retention-days: 5 }
   windows:
     needs: firmware
@@ -29,10 +29,10 @@ jobs:
     env: { PYTHONUTF8: "1", NEXUS_TEST: "1" }
     defaults: { run: { shell: bash } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: firmware, path: tools }
       - name: Paket bauen
         run: |
@@ -64,5 +64,5 @@ jobs:
           "$RT" tools/tests/e2e_qemu.py 5592 flash2.bin install r2 > r2.log 2>&1 || { tail -c 3000 r2.log; exit 1; }
           wait $A || { tail -c 3000 r1.log; exit 1; }
           grep -aE '^(OK|REFUSED)' r1.log r2.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: NEXUS-Windows, path: NEXUS-Windows.zip, retention-days: 30, compression-level: 0 }

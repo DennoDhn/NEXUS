@@ -24,15 +24,15 @@ iOS trennt den Speicher nach App und Adresse. Jede Datenbank hat daher eine zuf�
 **Automatischer Abgleich:** Nach einer Zustimmung in jedem der beiden Browser legt die App beim Verbinden fehlende Einträge komprimiert auf dem Stick ab. Der andere Browser holt sie ab und speichert sie. Erst dann löscht der Stick das Paket.
 
 - Geht ein Paket verloren, berechnet der Absender es neu. Er löscht nie eigene Daten.
-- Passt nicht alles hinein (rund 76 KB komprimiert), folgt der Rest beim nächsten Mal.
-- Gelöschte Messdaten werden dem anderen Browser nicht weggenommen, gelöschte Fernbedienungen schon.
+- Passt nicht alles hinein (rund 84 KB komprimiert), folgt der Rest beim nächsten Mal.
+- Gelöschte Messdaten werden dem anderen Browser nicht weggenommen, gelöschte Fernbedienungen und Notizen schon.
 - Das Paket ist von Browser zu Browser verschlüsselt, siehe [sicherheit.md](sicherheit.md).
 
 ## Speicheraufteilung (4 MB)
 
 | Bereich | Größe | Zweck |
 | --- | --- | --- |
-| `nvs` | 24 KB | Betriebsart, WLAN-Kennwort des Sticks, Kopplungen, Speicherorte |
+| `nvs` | 24 KB | Betriebsart, WLAN-Passwort des Sticks, Kopplungen, zugelassene Geräte. Bleibt beim Aktualisieren erhalten |
 | `ota_0`, `ota_1` | je 1.792 KB | Firmware, zweiter Platz für Updates |
-| `spool` | 320 KB | 160 KB Akkuprotokoll, 160 KB Abgleich (zwei Pakete) |
+| `spool` | 320 KB | 32 KB Akkuprotokoll, 264 KB Abgleich (drei Pakete), 24 KB gerettete Messwerte |
 | `coredump` | 64 KB | Absturzbericht |

@@ -38,18 +38,21 @@ async function once(stores, mode, fn) {
   let out; try { out = await fn(...[stores].flat().map(s => t.objectStore(s))); } catch (e) { end.catch(() => {}); try { t.abort(); } catch { /* already over */ } throw e; }
   await end; return out;
 }
+/** Returns for each record whether it was new. A record can arrive twice if its confirmation got lost. */
 export const addRecords = list => tx(['rec', 'kv'], 'readwrite', async (rec, kv) => {
   const self = await req(kv.get('self'));
-  for (const x of list) { x.k ??= keyOf(x); if (await req(rec.getKey(x.k)) !== undefined) continue; x.o = self.id; x.n = ++self.n; rec.add(x); }
-  kv.put(self, 'self');
+  const fresh = []; for (const x of list) { x.k ??= keyOf(x); const is = await req(rec.getKey(x.k)) === undefined; fresh.push(is); if (is) { x.o = self.id; x.n = ++self.n; rec.add(x); } }
+  kv.put(self, 'self'); return fresh;
 });
 const byTime = (a, b) => a.at - b.at || (a.o === b.o ? a.n - b.n : a.o < b.o ? -1 : 1);
 export const allRecords = async () => (await tx('rec', 'readonly', s => req(s.getAll()))).sort(byTime);
 export const clearRecords = () => tx('rec', 'readwrite', s => req(s.clear()));
-export const remotes = async () => (await tx('remotes', 'readonly', s => req(s.getAll()))).filter(r => !r.deleted);
+export const dropRecords = keys => tx('rec', 'readwrite', async s => { for (const k of keys) await req(s.delete(k)); });
+/** Documents: remote controls {id, name, buttons} and notes {id: 'n:…', name, text, own, type} about a device address or an investigation. */
+export const docs = async () => (await tx('remotes', 'readonly', s => req(s.getAll()))).filter(r => !r.deleted);
 const change = make => tx(['remotes', 'kv'], 'readwrite', async (s, kv) => { const self = await req(kv.get('self')), r = make(); const old = await req(s.get(r.id)); r.v = { ...old?.v, ...r.v, [self.id]: ++self.n }; s.put(r); kv.put(self, 'self'); });
-export const putRemote = r => change(() => r);
-export const delRemote = id => change(() => ({ id, deleted: true }));              // kept as a marker, else a merge would bring it back
+export const putDoc = r => change(() => r);
+export const delDoc = id => change(() => ({ id, deleted: true }));              // kept as a marker, else a merge would bring it back
 export const kvGet = k => tx('kv', 'readonly', s => req(s.get(k)));
 /** Existing value, or the one made now. Two open tabs agree on the same value. */
 export const kvInit = (k, make) => tx('kv', 'readwrite', async s => { const v = await req(s.get(k)); if (v !== undefined) return v; const n = make(); await req(s.put(n, k)); return n; });
@@ -58,7 +61,7 @@ export const kvSet = (k, v) => tx('kv', 'readwrite', s => req(s.put(v, k)));
 export const state = () => tx('kv', 'readonly', async s => ({ self: await req(s.get('self')), seen: await req(s.get('seen')) ?? {} }));
 export const dump = app => tx(['rec', 'remotes', 'kv'], 'readonly', async (rec, rem, kv) => {
   const self = await req(kv.get('self')), seen = await req(kv.get('seen')) ?? {};
-  return { format: 'nexus-backup', version: 2, app, created: new Date().toISOString(), from: { id: self.id, kind: self.kind }, vector: { ...seen, [self.id]: self.n }, records: await req(rec.getAll()), remotes: await req(rem.getAll()) };
+  return { format: 'nexus-backup', version: 3, app, created: new Date().toISOString(), from: { id: self.id, kind: self.kind }, vector: { ...seen, [self.id]: self.n }, records: await req(rec.getAll()), remotes: await req(rem.getAll()) };
 });
 /** Everything needed to compute what another database is missing, from one consistent moment. */
 export const snapshot = () => tx(['rec', 'remotes', 'kv'], 'readonly', async (rec, rem, kv) => ({ self: await req(kv.get('self')), seen: await req(kv.get('seen')) ?? {}, records: await req(rec.getAll()), remotes: await req(rem.getAll()) }));

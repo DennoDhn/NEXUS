@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 set(COMPONENTS main)
-set(PROJECT_VER "0.3.2-probe")
+set(PROJECT_VER "0.4.0")
 project(nexus_probe)

@@ -31,14 +31,16 @@ static void wps(const uint8_t *p, size_t n, nx_ap_t *a) {
         if (t == 0x1021) text(a->wps_manufacturer, 33, p, l);
         if (t == 0x1023) text(a->wps_model, 33, p, l);
         if (t == 0x1011) text(a->wps_device, 33, p, l);
+        if (t == 0x1054 && l == 8) a->wps_category = be16(p);
         p += l; n -= l;
     }
 }
 bool beacon_parse(const uint8_t *f, size_t len, nx_ap_t *a) {
-    memset(a, 0, sizeof *a);
+    memset(a, 0, sizeof *a); uint64_t tsf = 0;
     if (len < 36 || (f[0] != 0x80 && f[0] != 0x50)) return false;
     memcpy(a->bssid, f + 16, 6);
-    a->beacon_tu = le16(f + 32); a->capability = le16(f + 34); a->privacy = a->capability >> 4 & 1;
+    for (int i = 7; i >= 0; i--) tsf = tsf << 8 | f[24 + i];
+    a->tsf_s = tsf / 1000000 > UINT32_MAX ? 0 : tsf / 1000000; a->beacon_tu = le16(f + 32); a->capability = le16(f + 34); a->privacy = a->capability >> 4 & 1;
     a->width_mhz = 20; a->hidden = true;
     const uint8_t *p = f + 36; size_t n = len - 36;
     while (n >= 2) {
@@ -52,7 +54,7 @@ bool beacon_parse(const uint8_t *f, size_t len, nx_ap_t *a) {
         case 3: if (l >= 1) a->channel = p[0]; break;
         case 7: if (l >= 2) text(a->country, 3, p, 2); break;
         case 11: if (l >= 5) { a->has_load = true; a->load_stations = le16(p); a->load_util = p[2]; } break;
-        case 45: a->ht = true; break;
+        case 45: a->ht = true; for (size_t i = 3; i < 7 && i < l; i++) a->streams += p[i] != 0; break;
         case 48: rsn(p, l, a); break;
         case 54: a->ft_r = true; break;
         case 61: if (l >= 2) { if (!a->channel) a->channel = p[0];
@@ -66,9 +68,7 @@ bool beacon_parse(const uint8_t *f, size_t len, nx_ap_t *a) {
                 uint32_t o = p[0] << 16 | p[1] << 8 | p[2];
                 if (o == 0x0050F2 && p[3] == 4) wps(p + 4, l - 4, a);
                 else if (o == 0x0050F2 && p[3] == 1) a->wpa1 = true;
-                bool seen = false;
-                for (int i = 0; i < a->vendor_count; i++) seen |= a->vendor_oui[i] == o;
-                if (!seen && a->vendor_count < 6) a->vendor_oui[a->vendor_count++] = o;
+                else if (o == 0x506F9A && p[3] == 28) a->owe_transition = true;
             } break;
         }
         p += l; n -= l;

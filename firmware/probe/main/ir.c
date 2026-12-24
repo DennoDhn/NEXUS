@@ -1,24 +1,40 @@
 #include "ir.h"
-int ir_parse(const uint8_t *p, size_t n, uint32_t *hz, uint32_t *us, size_t cap) {
-    if (n < 3) return -1;
-    *hz = p[0] | p[1] << 8;
-    if (*hz < 20000 || *hz > 60000) return -2;
-    size_t k = 0;
-    for (size_t i = 2; i < n;) {
-        uint32_t v = 0; int shift = 0;
-        do { if (i == n || shift > 14) return -3; v |= (uint32_t)(p[i] & 0x7F) << shift; shift += 7; } while (p[i++] & 0x80);
+static int number(const uint8_t *p, size_t n, size_t *i, uint32_t *v) {      // LEB128, at most 3 bytes
+    int shift = 0; *v = 0;
+    do { if (*i == n || shift > 14) return -3; *v |= (uint32_t)(p[*i] & 0x7F) << shift; shift += 7; } while (p[(*i)++] & 0x80);
+    return 0;
+}
+static int times(const uint8_t *p, size_t n, size_t i, uint32_t *us, size_t cap) {
+    size_t k = 0; uint32_t v;
+    while (i < n) {
+        if (number(p, n, &i, &v)) return -3;
         if (k == cap || !v || v > 500000 || (k % 2 == 0 && v > 20000)) return -4;     // LED never on for more than 20 ms
         us[k++] = v;
     }
     return k;
 }
+int ir_parse(const uint8_t *p, size_t n, uint32_t *hz, uint32_t *us, size_t cap) {
+    if (n < 3) return -1;
+    *hz = p[0] | p[1] << 8;
+    return *hz < 20000 || *hz > 60000 ? -2 : times(p, n, 2, us, cap);
+}
+int ir_parse_hold(const uint8_t *p, size_t n, uint32_t *hz, uint32_t *us, size_t cap, size_t *first) {
+    if (n < 6) return -1;
+    *hz = p[0] | p[1] << 8; *first = p[2] | p[3] << 8;
+    if (*hz < 20000 || *hz > 60000) return -2;
+    int k = times(p, n, 4, us, cap);                             // both parts end with a pause, so the count is even
+    return k < 0 ? k : !*first || *first % 2 || (size_t)k <= *first || k % 2 ? -5 : k;
+}
 #ifdef ESP_PLATFORM
 #include <stdlib.h>
 #include "sdkconfig.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "driver/rmt_encoder.h"
 #include "driver/rmt_tx.h"
 int ir_send(const uint32_t *us, size_t n, uint32_t hz) {
 #if CONFIG_NX_EMU_NET
+    for (size_t i = 0; i < n; i++) if (us[i] > 20000) { vTaskDelay(pdMS_TO_TICKS(us[i] / 1000)); break; }
     return -20;                                                  // QEMU has no RMT unit
 #endif
     static rmt_channel_handle_t ch; static rmt_encoder_handle_t enc;

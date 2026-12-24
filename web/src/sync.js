@@ -3,9 +3,9 @@ export const KINDS = { b: 'Bluetooth-Browser (Web-App)', s: 'Safari am Stick (19
 /** The same measurement has the same key in every database: random session of the stick + running number. */
 export const keyOf = r => r.seq > 0 ? `${r.session}/${r.seq}` : `${r.session}/L${r.at}`;
 const newer = (a, b) => Object.keys(a ?? {}).some(k => a[k] > (b?.[k] ?? 0));     // a contains a change that b does not know
-const same = (a, b) => JSON.stringify([a.name, a.buttons, !!a.deleted]) === JSON.stringify([b.name, b.buttons, !!b.deleted]);
+const body = d => JSON.stringify(Object.entries(d).filter(([k]) => k !== 'v' && k !== 'copy').sort(([a], [b]) => a < b ? -1 : 1)), same = (a, b) => a.deleted && b.deleted || body(a) === body(b);
 const join = (a, b) => { const v = { ...a }; for (const k in b) v[k] = Math.max(v[k] ?? 0, b[k]); return v; };
-/** Which remotes to write when `got` arrives and `have` exists. */
+/** Which documents (remote controls, notes about devices and investigations) to write when `got` arrives and `have` exists. */
 export function planRemote(have, got, self) {
   got = { ...got, v: got.v ?? {} };
   if (!have) return got.deleted ? [got] : [got.v && Object.keys(got.v).length ? got : { ...got, v: { [self.id]: ++self.n } }];
@@ -16,14 +16,15 @@ export function planRemote(have, got, self) {
   const v = { ...join(have.v, got.v), [self.id]: ++self.n };                       // edited in both places
   if (have.deleted) return [{ ...got, v }];
   if (got.deleted) return [{ ...have, v }];
+  if (have.id.startsWith('n:')) return [{ ...got, ...have, own: !!(have.own || got.own), text: got.text && got.text !== have.text ? [have.text, got.text].filter(Boolean).join('\n') : have.text ?? '', v }];   // a note stays one note
   return [{ ...have, v }, { ...got, id: `${got.id}~${self.id}${self.n}`, name: `${got.name} (zweite Fassung)`, v: { [self.id]: ++self.n }, copy: true }];
 }
 export function checkBackup(b, checkRemote) {
   if (b?.format !== 'nexus-backup') throw new Error('Das ist keine NEXUS-Sicherung');
-  if (b.version !== 1 && b.version !== 2) throw new Error('Diese Sicherung stammt aus einer neueren NEXUS-Version. Lade die App neu');
+  if (![1, 2, 3].includes(b.version)) throw new Error('Diese Sicherung stammt aus einer neueren NEXUS-Version. Lade die App neu');
   if (!Array.isArray(b.records) || !Array.isArray(b.remotes)) throw new Error('Die Sicherung ist unvollständig');
-  for (const r of b.records) if (typeof r?.data?.t !== 'string' || typeof r.at !== 'number' || typeof r.session !== 'string' || b.version === 2 && !(typeof r.k === 'string' && typeof r.o === 'string' && r.n > 0)) throw new Error('Die Sicherung enthält beschädigte Einträge. Es wurde nichts übernommen');
-  if (b.version === 2) for (const [id, n] of Object.entries(b.vector ?? {})) if (!/^[0-9a-f]{8}$/.test(id) || !Number.isInteger(n) || n < 0) throw new Error('Die Sicherung ist beschädigt');
+  for (const r of b.records) if (typeof r?.data?.t !== 'string' || typeof r.at !== 'number' || typeof r.session !== 'string' || b.version >= 2 && !(typeof r.k === 'string' && typeof r.o === 'string' && r.n > 0)) throw new Error('Die Sicherung enthält beschädigte Einträge. Es wurde nichts übernommen');
+  if (b.version >= 2) for (const [id, n] of Object.entries(b.vector ?? {})) if (!/^[0-9a-f]{8}$/.test(id) || !Number.isInteger(n) || n < 0) throw new Error('Die Sicherung ist beschädigt');
   if (b.covers) for (const [id, c] of Object.entries(b.covers)) if (!/^[0-9a-f]{8}$/.test(id) || !Array.isArray(c) || c.length !== 2 || !c.every(n => Number.isInteger(n) && n >= 0)) throw new Error('Die Sicherung ist beschädigt');
   for (const r of b.remotes) if (!r?.deleted) checkRemote(r);
   return b;

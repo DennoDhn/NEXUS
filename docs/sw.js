@@ -1,5 +1,5 @@
 // Keeps the last loaded version of the page available without internet. Handles only the page itself, no user data.
-const CACHE = 'nexus-000a18aeb9a2';
+const CACHE = 'nexus-760a51f4d7ed';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.add(new Request('./', { cache: 'reload' })))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('nexus-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

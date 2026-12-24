@@ -21,6 +21,6 @@ def run(name, steps, limit=60):
         time.sleep(.1)
     print("OK", name)
 run("Weitere Optionen.cmd", [("Auswahl:", "0\r\n"), ("any key", " ")])
-run("1 NEXUS installieren.cmd", [("abbrechen:", "e\r\n"), ("Kein Stick angeschlossen", ""), ("any key", " ")])
+run("1 NEXUS installieren oder aktualisieren.cmd", [("abbrechen:", "e\r\n"), ("Kein Stick angeschlossen", ""), ("any key", " ")])
 run("2 NEXUS testen.cmd", [("abbrechen:", "e\r\n"), ("Kein Stick angeschlossen", ""), ("any key", " ")])
 run("3 Alte Firmware wiederherstellen.cmd", [("abbrechen):", "\r\n"), ("nichts verändert", ""), ("any key", " ")])

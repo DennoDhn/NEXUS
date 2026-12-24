@@ -9,7 +9,7 @@ const url = `http://localhost:${srv.address().port}/nexus/`, b = await chromium.
 p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
 await p.goto(url); await p.waitForSelector('body[data-ready]'); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(500);
 await p.evaluate(() => nx.store.addRecords([{ session: 'x', seq: 1, at: 1, data: { t: 'loss', i: 1 } }]));
-for (const t of ['funde', 'ir', 'test', 'daten', 'start']) await p.click(`nav button[data-tab=${t}]`);
+for (const t of ['funde', 'ir', 'daten', 'start']) await p.click(`nav button[data-tab=${t}]`);
 await p.reload(); await p.waitForSelector('body[data-ready]'); assert.deepEqual([...new Set(hits)].filter(u => !/favicon/.test(u)).sort(), ['/nexus/', '/nexus/sw.js']);
 srv.close(); srv.closeAllConnections(); await p.reload(); await p.waitForSelector('body[data-ready]'); assert.equal(await p.evaluate(() => nx.rows().length), 1);
 assert.deepEqual(errors.filter(e => !/favicon|404/.test(e)), []); 
@@ -26,8 +26,8 @@ await b.close();
   let phase = 1; const dir = new URL('../../docs/', import.meta.url), type = f => f.endsWith('js') ? 'text/javascript' : 'text/html';
   const site = createServer((q, r) => { let f = q.url.replace(/^\/NEXUS\//, ''); if (phase === 1) f = f.startsWith('docs/') ? f.slice(5) : 'x'; if (f === '' || f.endsWith('/')) f += 'index.html'; try { const d = readFileSync(new URL(f, dir)); r.writeHead(200, { 'content-type': type(f) }).end(d); } catch { r.writeHead(404).end('404'); } }).listen(0);
   const o = `http://localhost:${site.address().port}/NEXUS/`, br = await chromium.launch(), q = await (await br.newContext()).newPage(); q.setDefaultTimeout(10000);
-  await q.goto(o + 'docs/'); await q.waitForSelector('body[data-ready]'); await q.evaluate(() => navigator.serviceWorker.ready); const id = await q.evaluate(async () => { await nx.store.addRecords([{ session: 'alt', seq: 1, at: 1, data: { t: 'loss', i: 1 } }]); await nx.store.putRemote({ id: 'r', name: 'TV', buttons: [] }); return (await nx.store.state()).self.id; });
-  phase = 2; await q.goto(o); await q.waitForSelector('body[data-ready]'); const seen = () => q.evaluate(async () => [(await nx.store.state()).self.id, nx.rows().length, (await nx.store.remotes()).length]); assert.deepEqual(await seen(), [id, 1, 1]);
+  await q.goto(o + 'docs/'); await q.waitForSelector('body[data-ready]'); await q.evaluate(() => navigator.serviceWorker.ready); const id = await q.evaluate(async () => { await nx.store.addRecords([{ session: 'alt', seq: 1, at: 1, data: { t: 'loss', i: 1 } }]); await nx.store.putDoc({ id: 'r', name: 'TV', buttons: [] }); return (await nx.store.state()).self.id; });
+  phase = 2; await q.goto(o); await q.waitForSelector('body[data-ready]'); const seen = () => q.evaluate(async () => [(await nx.store.state()).self.id, nx.rows().length, (await nx.store.docs()).length]); assert.deepEqual(await seen(), [id, 1, 1]);
   await q.goto(o + 'docs/'); await q.waitForURL(o); await q.waitForSelector('body[data-ready]'); assert.deepEqual(await seen(), [id, 1, 1]); await br.close(); site.close(); console.log('address change keeps the data, the old address forwards');
 }
 console.log('OK offline start, data kept, only', new Set(hits), errors);

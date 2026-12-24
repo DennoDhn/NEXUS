@@ -20,7 +20,7 @@ test('a deletion travels, but never removes an independent edit', () => {
 test('damaged or foreign files are refused as a whole', () => {
   const ok = { format: 'nexus-backup', version: 2, vector: {}, records: [{ k: 'a/1', o: 'aaaaaaaa', n: 1, session: 'a', at: 1, data: { t: 'ap' } }], remotes: [] };
   checkBackup(ok, () => {});
-  for (const bad of [{}, null, { ...ok, version: 3 }, { ...ok, records: [{}] }, { ...ok, records: undefined }, { ...ok, vector: { x: 1 } }]) assert.throws(() => checkBackup(bad, () => {}));
+  for (const bad of [{}, null, { ...ok, version: 4 }, { ...ok, records: [{}] }, { ...ok, records: undefined }, { ...ok, vector: { x: 1 } }]) assert.throws(() => checkBackup(bad, () => {}));
 });
 test('missing changes in other databases are noticed', () => {
   const s = { self: { id: 'aaaaaaaa', kind: 's', n: 9 }, seen: { bbbbbbbb: 12 } };
@@ -28,4 +28,8 @@ test('missing changes in other databases are noticed', () => {
   const l = behind(s, [{ id: 'bbbbbbbb', n: 15, k: 'b' }, { id: 'cccccccc', n: 4, k: 's' }]);
   assert.deepEqual(l.map(x => [x.id, x.missing, x.sameKind]), [['bbbbbbbb', 3, false], ['cccccccc', 4, true]]);
   assert.equal(keyOf({ session: 'x', seq: 4, at: 1 }), 'x/4'); assert.equal(keyOf({ session: 'x', seq: 0, at: 7 }), 'x/L7');
+});
+test('notes about devices stay one note, both texts survive', () => {
+  const N = (v, more) => ({ id: 'n:aa', name: 'Router', text: 'x', own: true, v, ...more });
+  assert.deepEqual(planRemote(N({ a: 1 }), N({ a: 1, b: 2 }, { text: 'neu' }), me())[0].text, 'neu'); const p = planRemote(N({ a: 2 }), N({ b: 2 }, { text: 'y', own: false }), me()); assert.equal(p.length, 1); assert.equal(p[0].text, 'x\ny'); assert.equal(p[0].own, true); assert.deepEqual(planRemote(p[0], N({ b: 2 }, { text: 'y' }), me()), []);
 });

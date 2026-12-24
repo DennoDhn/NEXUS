@@ -65,3 +65,13 @@ test('key names are unified and sorted', () => {
   assert.deepEqual(['VOL+', 'Vol_dn', 'POWER', 'Ch_next', 'Num_7', 'Netflix'].map(n => keyInfo(n).label), ['Lauter', 'Leiser', 'Ein/Aus', 'Programm +', '7', 'Netflix']);
   assert.deepEqual(sortKeys([{ name: 'X' }, { name: 'Vol_up' }, { name: 'Power' }]).map(b => b.name), ['Power', 'Vol_up', 'X']);
 });
+test('held key: complete frame first, then the repeated part, both end with a pause', async () => {
+  const { encode, encodeHold } = await import('../src/ir.js');
+  for (const [protocol, address, command] of [['NEC', 4, 8], ['Samsung32', 7, 2], ['SIRC', 1, 21], ['RC5', 0, 12], ['RC6', 0, 12], ['Kaseikyo', 0x20020, 0x3d], ['Pioneer', 0xa5, 0x1c], ['RCA', 15, 0x2a]]) {
+    const s = { type: 'parsed', protocol, address, command }, h = encodeHold(s), one = encode(s); assert.deepEqual(h.us.slice(0, h.first - 1), one.us, protocol); assert.equal(h.first % 2, 0); assert.equal(h.us.length % 2, 0); assert.ok(h.us.length > h.first && h.us[h.first - 1] >= 5000 && h.us.at(-1) >= 5000);
+  }
+  assert.deepEqual(encodeHold({ type: 'parsed', protocol: 'NEC', address: 4, command: 8 }).us.slice(-4, -1), [9000, 2250, 560]); assert.equal(encodeHold({ type: 'raw', hz: 38000, us: Array(601).fill(500) }), null);
+});
+test('common keys carry a German label, each label once', async () => {
+  const { keyInfo } = await import('../src/ir.js'); for (const [n, l] of [['Next', 'Vor'], ['prev', 'Zurück (Titel)'], ['Vol_dn', 'Leiser'], ['HDMI 2', 'HDMI 2'], ['bt', 'Bluetooth'], ['Temp+', 'Wärmer'], ['up_arrow', 'Hoch'], ['Fast_ba', 'Rückspulen'], ['Open/Close', 'Auswerfen'], ['Sonst_was', 'Sonst was']]) assert.equal(keyInfo(n).label, l);
+});

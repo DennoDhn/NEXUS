@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { expandBasics } from './src/ir.js';
 const read = f => readFileSync(new URL(f, import.meta.url), 'utf8'), { version } = JSON.parse(read('package.json'));
-const mods = { ir: ['encode', 'parseIrFile', 'parsePronto', 'toIrFile', 'PROTOCOLS', 'keyInfo', 'sortKeys', 'powerVariants'], link: ['Receiver', 'crc32'], sync: ['planRemote', 'keyOf', 'checkBackup', 'behind', 'KINDS', 'delta', 'cut', 'counterpart'], store: null, device: ['Device'], courier: ['Courier', 'pairCode'], data: ['summarize', 'vendor', 'company', 'security', 'camera', 'buildExport', 'loadVendors'] };
+const mods = { ir: ['encode', 'encodeHold', 'parseIrFile', 'parsePronto', 'toIrFile', 'PROTOCOLS', 'keyInfo', 'sortKeys', 'powerVariants'], link: ['Receiver', 'crc32'], sync: ['planRemote', 'keyOf', 'checkBackup', 'behind', 'KINDS', 'delta', 'cut', 'counterpart'], store: null, auth: ['hex', 'unhex', 'shared', 'proof', 'admitCode', 'parseSession'], device: ['Device'], courier: ['Courier', 'pairCode', 'rawKey', 'dbList'], data: ['vendor', 'company', 'security', 'assess', 'standard', 'camera', 'runs', 'collect', 'compare', 'channels', 'label', 'report', 'buildExport', 'loadVendors'] };
 const strip = s => s.replace(/^import .*$/gm, '').replace(/^export (?=const|function|class|async)/gm, '');
 let js = `(function(){${read('vendor/nacl.cjs')}}).call(globalThis);\nconst nacl=globalThis.nacl;\n`;
 for (const [m, names] of Object.entries(mods)) { const src = read(`src/${m}.js`), all = [...src.matchAll(/^export (?:async )?(?:const|function|class) (\w+)/gm)].map(x => x[1]); js += m === 'store' ? `const store=(()=>{${strip(src)}\nreturn{${all}}})();\n` : `const {${names}}=(()=>{${strip(src)}\nreturn{${names}}})();\n`; }
@@ -16,7 +16,10 @@ const page = (pre, connect) => {
   const csp = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; connect-src ${connect}; worker-src 'self'; form-action 'none'; base-uri 'none'`;
   return read('src/index.html').replace('/*CSP*/', () => csp).replace('/*CSS*/', () => read('src/style.css')).replace('/*JS*/', () => script);
 };
-const cc0 = JSON.parse(read('data/ir-pack.json')), profiles = [...expandBasics(JSON.parse(read('data/ir-basics.json'))), ...JSON.parse(read('data/ir-extra.json')).profiles, ...cc0.profiles];
+const cc0 = JSON.parse(read('data/ir-pack.json')), all = [...expandBasics(JSON.parse(read('data/ir-basics.json'))), ...JSON.parse(read('data/ir-extra.json')).profiles, ...cc0.profiles];
+// Same signals under a second name are left out, also televisions with only one or two keys: they would hide better profiles.
+const known = new Set(), profiles = all.filter(p => { const k = [p.category, p.brand.toLowerCase(), ...p.buttons.map(b => JSON.stringify(b.signal)).sort()].join('|'); return !known.has(k) && known.add(k) && !(p.category === 'TVs' && p.buttons.length < 3); })
+  .map(p => ({ ...p, buttons: p.buttons.filter((b, i) => p.buttons.findIndex(x => x.name === b.name && JSON.stringify(x.signal) === JSON.stringify(b.signal)) === i) }));
 const pack = `globalThis.NX_PACK=${JSON.stringify({ profiles })};`;
 const site = new URL('../docs/', import.meta.url); mkdirSync(site, { recursive: true });
 const full = page(`${pack}globalThis.NX_VENDORS=${read('data/vendors.json')};\n`, "'none'");

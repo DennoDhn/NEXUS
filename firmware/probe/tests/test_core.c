@@ -1,10 +1,11 @@
-// Host tests: gcc -fsanitize=address,undefined -I../main test_core.c ../main/{beacon,ir}.c && ./a.out
+// Host tests: gcc -fsanitize=address,undefined -I../main test_core.c ../main/{beacon,ir,link}.c && ./a.out
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "beacon.h"
 #include "ir.h"
+#include "link.h"
 static uint8_t f[512]; static size_t n;
 static void ie(uint8_t id, const void *d, uint8_t l) { f[n++] = id; f[n++] = l; memcpy(f + n, d, l); n += l; }
 static void start(uint8_t fc) { memset(f, 0, sizeof f); f[0] = fc; memcpy(f + 16, "\x02\x11\x22\x33\x44\x55", 6); f[32] = 100; f[34] = 0x11; n = 36; }
@@ -47,5 +48,25 @@ int main(void) {
     assert(ir_parse((uint8_t[]){0x70, 0x94, 0xB0, 0xEA, 0x01}, 5, &hz, us, 8) == -4);        // LED on for 30 ms is refused
     assert(ir_parse((uint8_t[]){0, 0, 1}, 3, &hz, us, 8) == -2);
     for (int i = 0; i < 1000000; i++) { size_t l = rand() % 24; uint8_t *b = malloc(l ? l : 1); for (size_t k = 0; k < l; k++) b[k] = rand(); if (l > 1) b[1] = 0x94; ir_parse(b, l, &hz, us, 8); free(b); }
+    // Held key: first frame of 2, repeated part of 2 times, pauses up to 500 ms
+    size_t first; const uint8_t hold[] = {0x70, 0x94, 2, 0, 0xA8, 0x46, 0x94, 0x23, 0xB0, 0x04, 0x80, 0xF1, 0x04};
+    assert(ir_parse_hold(hold, sizeof hold, &hz, us, 8, &first) == 4 && first == 2 && us[0] == 9000 && us[3] == 80000);
+    assert(ir_parse_hold(hold, 10, &hz, us, 8, &first) == -5);                                // repeated part has no pause
+    assert(ir_parse_hold((uint8_t[]){0x70, 0x94, 0, 0, 1, 1}, 6, &hz, us, 8, &first) == -5);  // empty first part
+    for (int i = 0; i < 1000000; i++) { size_t l = rand() % 24; uint8_t *b = malloc(l ? l : 1); for (size_t k = 0; k < l; k++) b[k] = rand(); if (l > 3) { b[1] = 0x94; b[2] = rand() % 6; b[3] = 0; } ir_parse_hold(b, l, &hz, us, 8, &first); free(b); }
+    // Confirmation of numbers that were never sent must not delete anything
+    static uint8_t ring[256], keep[256]; nx_link_t k; uint8_t o[64]; link_init(&k, ring, 256);
+    for (int i = 0; i < 3; i++) assert(link_push(&k, 1, "abcdef", 6));
+    link_ack(&k, 4294967295u); link_ack(&k, 1); assert(k.used == 51);
+    while (link_packet(&k, o, 10)) { }
+    link_ack(&k, 4); assert(k.used == 51); link_ack(&k, 2); assert(k.used == 17);
+    // After a restart: intact records survive, damaged ones and everything behind them do not
+    for (int round = 0; round < 200000; round++) {
+        link_init(&k, ring, 256); k.tail = rand() % 256; int m = rand() % 9; for (int i = 0; i < m; i++) link_push(&k, 1, "0123456789abcdefghij", rand() % 20);
+        size_t used = k.used; nx_link_t c = k; memcpy(keep, ring, 256); assert(link_restore(&c, ring, 256) && c.used == used && c.next_seq == k.next_seq && !memcmp(keep, ring, 256));
+        for (int i = rand() % 4; i >= 0; i--) ring[rand() % 256] ^= 1 << rand() % 8;
+        c = k; if (rand() % 4 == 0) { c.used = rand() % 300; c.tail = rand() % 300; }
+        if (link_restore(&c, ring, 256)) { assert(c.used <= 256); link_push(&c, 1, "x", 1); while (link_packet(&c, o, 60)) { } link_ack(&c, c.sent); assert(!c.used); }
+    }
     puts("ok"); return 0;
 }
