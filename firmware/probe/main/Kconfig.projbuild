@@ -1,0 +1,9 @@
+menu "NEXUS probe"
+config NX_RADIO
+    bool "Start radio (off only for the emulator, which has none)"
+    default y
+config NX_EMU_NET
+    bool "Serve the web page over QEMU's network card (test only)"
+    default n
+    select ETH_USE_OPENETH
+endmenu

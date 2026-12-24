@@ -1,0 +1,23 @@
+// Browser <-> real firmware in QEMU. usage: node e2e.mjs http://localhost:8180/ [screenshot folder]
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const { chromium, devices } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright');
+const [url, shots] = process.argv.slice(2), b = await chromium.launch(), ctx = await b.newContext({ ...devices['iPhone 13'], defaultBrowserType: undefined, locale: 'de-DE' }), p = await ctx.newPage(); p.setDefaultTimeout(12000);
+p.on('pageerror', e => { console.log('PAGE ERROR', e.message); process.exitCode = 1; }); p.on('dialog', d => d.accept('Testgerät'));
+const nav = t => p.click(`nav button[data-tab=${t}]`), shot = n => shots && p.screenshot({ path: `${shots}/${n}.png`, fullPage: true });
+await p.goto(url); await p.waitForSelector('body[data-ready]'); await p.click('#conn');
+await p.waitForFunction(() => nx.dev.state === 'on' && document.querySelector('main').innerText.includes('Firmware')); await p.waitForTimeout(400); await shot('start');
+const th = await p.evaluate(async () => { await nx.run('through 5', 'x'); return { r: nx.rows().findLast(r => r.data.t === 'through').data, fill: nx.dev.fill, st: nx.dev.rx.stats }; });
+console.log('through', JSON.stringify(th)); assert.ok(th.fill >= th.r.records);
+const loss = await p.evaluate(() => nx.lossTest(300, 5)); console.log('loss', JSON.stringify(loss), JSON.stringify(await p.evaluate(() => nx.dev.rx.stats))); assert.equal(loss.missing, 0);
+await nav('ir'); await p.fill('input[type=search]', 'samsung tv'); await p.waitForTimeout(200); await shot('ir-suche');
+await p.click('text=Übernehmen >> nth=0'); await p.waitForSelector('.keys button'); await shot('ir'); const before = await p.evaluate(() => nx.rows().filter(r => r.data.t === 'ir').length);
+await p.locator('.keys button').first().click(); await p.waitForFunction(n => nx.rows().filter(r => r.data.t === 'ir').length > n, before);
+const ir = await p.evaluate(() => nx.rows().findLast(r => r.data.t === 'ir').data); console.log('ir', JSON.stringify(ir)); assert.ok(ir.count > 0);
+await p.click('text=Bearbeiten'); await p.locator('text=Favorit').first().click(); await shot('ir-bearbeiten'); await p.click('text=Fertig'); await p.click('text=Alle Geräte'); assert.ok(await p.isVisible('text=Favoriten')); await shot('ir-liste');
+await nav('test'); await shot('test'); await nav('daten'); await shot('daten'); await nav('funde'); await shot('funde');
+await p.evaluate(() => { const ap = (o, i) => nx.rows().push({ session: 'test', seq: i, at: Date.now(), data: { t: 'ap', bssid: '00:00:0c:00:00:0' + i, ssid: '', ch: 6, width: 20, rssi: [-70, -60, -50], n: 3, ht: 1, he: 0, privacy: 1, rsn: 1, wpa1: 0, akm: 4, mfr: '', model: '', dev: '', ...o } }); ap({ ssid: '<img src=x onerror=alert(1)>', stations: 4, util: 31, wps: 1 }, 1); ap({ rsn: 0, privacy: 0, akm: 0, dev: 'IP Camera' }, 2); nx.rows().push({ session: 'test', seq: 3, at: 1, data: { t: 'bt', addr: '5a:00:00:00:00:01', kind: 'private', rssi: -71, connectable: 1, name: '', company: 76, svc: [] } }); });
+await nav('daten'); await nav('funde'); assert.equal(await p.locator('main img').count(), 0); assert.ok(await p.isVisible('text=Mögliche Kamera')); await shot('funde-testdaten');
+await p.reload(); await p.waitForSelector('body[data-ready]'); const n = await p.evaluate(() => nx.rows().length); assert.ok(n > 300); await p.reload(); await p.waitForSelector('body[data-ready]'); assert.equal(await p.evaluate(() => nx.rows().length), n); console.log('after reload', n, 'records kept');
+await p.click('#conn'); await p.waitForFunction(() => nx.dev.state === 'on'); console.log('missing after reload', await p.evaluate(() => nx.dev.rx.stats.droppedAtSource));
+await b.close(); console.log(process.exitCode ? 'FAILED' : 'OK');

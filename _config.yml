@@ -1,0 +1,4 @@
+# Schutz für GitHub Pages. Vorgesehen ist die Quelle "main /docs"; dann gilt diese Datei nicht.
+# Steht die Quelle auf "/ (root)", wird trotzdem nur die Web-App in docs/ ausgeliefert, nichts anderes aus dem Repository.
+exclude: ["*", ".*"]
+include: ["docs", "docs/", "index.html", "sw.js"]

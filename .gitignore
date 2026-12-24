@@ -1,0 +1,36 @@
+# Dieses Repository ist öffentlich. Messdaten, Sicherungen und Zugangsdaten bleiben draußen.
+# Zusätzlich prüft tools/check_public.py jeden Commit (siehe dokumentation/aufbau.md).
+
+# Firmware-Abbilder und Sicherungen (können WLAN-Passwörter enthalten)
+*.bin
+*.elf
+*.teil
+*sicherung*
+nexus-probe.sha256
+# Testpakete, Protokolle, Exporte und Sicherungen der App
+*.zip
+NEXUS-Test*
+protokoll.txt
+bericht.txt
+stand.json
+nexus-*.json
+*.pcap
+*.pcapng
+*.log
+# Zugangsdaten
+.env*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+# Erzeugtes und Lokales
+/firmware/probe/main/stick.html.gz
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+__pycache__/
+node_modules/
+.claude/
+.DS_Store
+.vscode/

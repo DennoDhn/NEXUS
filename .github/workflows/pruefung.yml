@@ -1,0 +1,19 @@
+name: Prüfung
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruefung:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Nichts Privates im Repository
+        run: python3 tools/check_public.py && python3 tools/tests/test_check_public.py
+      - name: Web-App prüfen
+        run: cd web && npm test
+      - name: Veröffentlichte Seite entspricht dem Quelltext
+        run: cd web && npm run build && git diff --exit-code ../docs
+      - name: Firmware-Logik prüfen
+        run: cd firmware/probe/tests && gcc -fsanitize=address,undefined -I../main test_core.c ../main/beacon.c ../main/ir.c -o /tmp/t -lm && /tmp/t
