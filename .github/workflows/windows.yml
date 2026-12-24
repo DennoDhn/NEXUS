@@ -44,10 +44,7 @@ jobs:
         run: |
           D="$RUNNER_TEMP/Neuer Ordner für Übung"; mkdir -p "$D"; powershell -c "Expand-Archive NEXUS-Windows.zip '$(cygpath -w "$D")'"; cd "$D/NEXUS"; ls
           echo "RT=$(cygpath -m "$D")/NEXUS/runtime/python.exe" >> "$GITHUB_ENV"
-          printf '0\n' > n; printf 'e\n' > e
-          cmd //c "Weitere Optionen.cmd" < n | tee a; grep -q "Beenden" a
-          cmd //c "1 NEXUS installieren.cmd" < e | tee b; grep -q "Kein Stick angeschlossen" b
-          cmd //c "3 Alte Firmware wiederherstellen.cmd" < <(printf '\n') | tee c; grep -q "nichts verändert" c
+          cd "$GITHUB_WORKSPACE"; pip install -q pywinpty; python tools/tests/console_windows.py "$(cygpath -w "$D/NEXUS")"
           ls "$USERPROFILE/NEXUS"
       - name: Tests mit der mitgelieferten Laufzeit
         run: '"$RT" tools/tests/test_tool.py'
