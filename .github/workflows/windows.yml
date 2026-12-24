@@ -26,7 +26,7 @@ jobs:
   windows:
     needs: firmware
     runs-on: windows-latest
-    env: { PYTHONUTF8: "1", GH_TOKEN: "${{ github.token }}", NEXUS_TEST: "1" }
+    env: { PYTHONUTF8: "1", NEXUS_TEST: "1" }
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
         run: |
           pip install -q packaging
           curl -sSLo py.zip https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg && python -m zipfile -e py.zip py
-          mkdir whl && pip download -q -d whl --only-binary=:all: --platform win_amd64 --python-version 3.13 -r tools/package/requirements.txt
+          pip wheel -q -w whl -r tools/package/requirements.txt && ls whl
           python tools/package/build_package.py py/tools whl NEXUS-Windows.zip
       - name: Entpacken und die Dateien per Doppelklick-Weg starten
         run: |
@@ -54,7 +54,9 @@ jobs:
       - name: Sichern, installieren und wiederherstellen gegen einen emulierten ESP32
         timeout-minutes: 12
         run: |
-          gh release download esp-develop-9.2.2-20260417 -R espressif/qemu -p 'qemu-xtensa-softmmu*mingw32*' -D q && tar xf q/*.tar.xz -C q
+          V=20260417; curl -sSLo q.tar.xz https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-$V/qemu-xtensa-softmmu-esp_develop_9.2.2_$V-x86_64-w64-mingw32.tar.xz
+          echo "3c483d77f5350a568df1faf4d8dbc82c95d6bc2b826d0d4be910485e0a68ca2a *q.tar.xz" | sha256sum -c -
+          python -c "import tarfile; tarfile.open('q.tar.xz').extractall('q', filter='data')"
           python -c "
           import os
           open('flash.bin','wb').write(os.urandom(1<<20)*4); d=bytearray(124); d[13]=10; open('efuse.bin','wb').write(d)"
