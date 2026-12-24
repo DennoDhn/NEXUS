@@ -7,7 +7,7 @@ Eigene Firmware für den **M5StickC Plus (v1.1)** und eine Web-App fürs iPhone.
 - Exporte für ChatGPT und Claude, auf Wunsch mit Platzhaltern statt Namen und Adressen
 - Keine Cloud, kein Konto, keine laufenden Kosten
 
-> **Stand 0.3.2:** in Software und Emulator geprüft, **noch nicht auf echter Hardware**. Einzelheiten: [Prüfstand](dokumentation/pruefstand.md).
+> **Stand 0.3.2:** in Software und Emulator geprüft, **noch nicht auf echter Hardware**. Einzelheiten: [Prüfstand](dokumentation/pruefstand.md). Diese Version ist für die Hardwaretests eingefroren, bekannte Fehler stehen unter [Offene Punkte](dokumentation/offene-punkte.md).
 
 ## Verbinden
 
@@ -27,7 +27,7 @@ Taste A beim Einschalten halten wechselt zwischen beiden Wegen.
 | `firmware/probe/` | NEXUS-Firmware |
 | `firmware/ident/` | Prüfprogramm zur Modellerkennung, läuft nur im Arbeitsspeicher |
 | `tools/` | Windows-Werkzeug zum Sichern, Installieren, Testen und Wiederherstellen |
-| `dokumentation/` | Aufbau, Protokoll, Sicherheit und Prüfstand |
+| `dokumentation/` | Aufbau, Protokoll, Sicherheit, Prüfstand und offene Punkte |
 
 ## Datenschutz
 

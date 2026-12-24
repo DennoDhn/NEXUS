@@ -17,7 +17,7 @@ Sichtbar bleiben dem Stick: Kennungen, Anzahl der Änderungen, Paketgröße und 
 | Bluetooth | Kopplung mit sechsstelligem Zufallscode, der nur auf dem Display steht; ohne sie kein Lesen und kein Schreiben |
 | WLAN | WPA2, zufälliges Passwort mit 12 Zeichen (59 Bit), nur ein Gerät gleichzeitig, nur die eigene Seite darf die Verbindung öffnen |
 | Abgleich | Zustimmung in jedem Browser, 12-stelliger Vergleichscode, an den Schlüssel gebunden |
-| Fremdes, trotzdem verbundenes Handy | kann Pakete löschen und den Stick steuern, aber nichts entschlüsseln. Gelöschte Pakete sendet die App neu |
+| Fremdes, trotzdem verbundenes Handy | kann den Stick steuern, Pakete löschen und noch nicht abgeholte Messwerte abrufen und verwerfen, aber keine Pakete entschlüsseln. **Offen**, siehe [S1 und S2](offene-punkte.md) |
 
 Bis 0.3.1 bestand das WLAN-Passwort aus 10 Ziffern. Das war nach einem Mitschnitt in Stunden zu erraten. Beim Update entsteht ein neues.
 
