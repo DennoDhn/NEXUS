@@ -37,7 +37,7 @@ jobs:
       - name: Paket bauen
         run: |
           pip install -q packaging
-          curl -sSLo py.zip https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg && mkdir py && (cd py && unzip -q ../py.zip)
+          curl -sSLo py.zip https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg && python -m zipfile -e py.zip py
           mkdir whl && pip download -q -d whl --only-binary=:all: --platform win_amd64 --python-version 3.13 -r tools/package/requirements.txt
           python tools/package/build_package.py py/tools whl NEXUS-Windows.zip
       - name: Entpacken und die Dateien per Doppelklick-Weg starten
