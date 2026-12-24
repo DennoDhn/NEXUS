@@ -1,4 +1,4 @@
-"""Startet die drei Dateien in einer echten Windows-Konsole (ConPTY) und tippt die Antworten. usage: console_windows.py <Ordner NEXUS>"""
+"""Startet die vier Dateien in einer echten Windows-Konsole (ConPTY) und tippt die Antworten. usage: console_windows.py <Ordner NEXUS>"""
 import os, sys, threading, time
 from winpty import PtyProcess
 os.chdir(sys.argv[1]); os.environ.pop("NEXUS_TEST", None)                          # mit "Taste drücken" am Ende, wie beim Doppelklick

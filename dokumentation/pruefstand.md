@@ -13,6 +13,6 @@
 | Infrarot-Codes | bestanden, Vergleich mit Aufnahmen | kein IR-Sender im Emulator | offen |
 | Sichern, Installieren, Wiederherstellen | bestanden | Inhalt Byte für Byte gleich | offen |
 | Ablehnung falscher Hardware | bestanden | nichts geschrieben | offen |
-| Windows-Paket | siehe Actions „Windows-Paket“ | echtes Windows, emulierter Chip | USB-Treiber und Stick offen |
+| Windows-Paket | alle vier Startdateien in echter Windows-Konsole bestanden (Windows Server auf GitHub) | Sichern, Installieren, Wiederherstellen und Ablehnen unter Windows bestanden, Chip emuliert | USB-Treiber und Stick offen |
 | WLAN, Bluetooth, Display, Akku, Ausschalten | – | nicht möglich | offen |
 | Flash-Löschen bei laufendem Funk | – | nicht möglich | offen |
