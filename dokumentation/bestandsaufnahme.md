@@ -37,7 +37,7 @@ Bewertung: hoch, mittel, gering. „Hardware“ heißt: Der Nutzen steht erst na
 | Akku: gedrosselter Prozessor, Leichtschlaf | mittel | ja | – | mittel / mittel | – | kann Funk stören | – | ja | **Zunächst praktisch prüfen**, erst Akkumessung |
 | Bluetooth-Messung im WLAN-Modus | mittel | ja | geschätzt 60 KB RAM zusätzlich | mittel / mittel | – | kann das Stick-WLAN stören | besser | ja | **Zunächst praktisch prüfen**, freier Speicher am Stick entscheidet |
 | Makros für Infrarot | mittel | ja | gering | mittel / gering | – | – | mehr Oberfläche | ja | **Später**, wenn Senden am Gerät bestätigt ist |
-| Bluetooth Classic | gering | braucht anderen Bluetooth-Teil | geschätzt 100 KB Flash, viel RAM | hoch / hoch | – | gefährdet Funktionierendes | – | ja | **Verworfen**: findet nur Geräte im Koppelmodus |
+| Bluetooth Classic | gering | braucht anderen Bluetooth-Teil | 348 KB Flash zusätzlich (im Build gemessen) | hoch / hoch | – | gefährdet Funktionierendes | – | ja | **Verworfen**: findet nur Geräte im Koppelmodus |
 | Weitere Infrarot-Sammlungen | gering | ja | – | mittel / mittel | – | – | Auswahl unübersichtlicher | nein | **Verworfen**: Lizenz unklar oder Qualität ungeprüft; der .ir-Import deckt es ab |
 | Windows-Programm mit Fenster | gering | ja | Paket größer | hoch / hoch | – | – | kaum besser als vier Startdateien | nein | **Verworfen** |
 | Flash-Verschlüsselung per eFuse | mittel | ja | – | gering / hoch | besser gegen Ausbau | verhindert die Rückkehr zur alten Firmware | – | ja | **Verworfen**: unumkehrbar |
