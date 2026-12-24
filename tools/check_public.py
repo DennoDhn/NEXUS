@@ -2,9 +2,9 @@
 usage: check_public.py          Einmalig einrichten, damit es vor jedem Commit läuft: git config core.hooksPath .githooks"""
 import re, subprocess, sys
 from pathlib import Path
-PAGES = {"docs/index.html", "docs/sw.js", "docs/.nojekyll"}                 # genau das darf GitHub Pages ausliefern
+PAGES = {"docs/index.html", "docs/sw.js", "docs/.nojekyll", "docs/docs/index.html"}               # genau das darf GitHub Pages ausliefern
 LARGE = {"docs/index.html", "web/data/ir-pack.json", "web/data/ir-extra.json", "web/data/vendors.json"}
-TEXT = {"", ".c", ".h", ".js", ".mjs", ".py", ".json", ".md", ".html", ".css", ".csv", ".txt", ".cmd", ".yml", ".defaults", ".projbuild", ".nojekyll", ".gitignore"}
+TEXT = {"", ".c", ".h", ".js", ".mjs", ".cjs", ".py", ".json", ".md", ".html", ".css", ".csv", ".txt", ".cmd", ".yml", ".defaults", ".projbuild", ".nojekyll", ".gitignore"}
 NAMES = re.compile(r"sicherung|backup|testpaket|protokoll\.txt|stand\.json|bericht\.txt|\.env|\.(bin|zip|elf|teil|pem|key|p12|pcap|pcapng|log)$", re.I)
 CONTENT = {
     "privater Schlüssel": r"-----BEGIN [A-Z ]*PRIVATE KEY-----",

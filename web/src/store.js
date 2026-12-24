@@ -5,8 +5,9 @@ import { planRemote, keyOf } from './sync.js';
 let db;
 const newId = () => crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, '0');
 const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+let args, reopening;
 export async function open(kind = 'w', name = 'nexus') {
-  db = await new Promise((ok, no) => {
+  args = [kind, name]; db = await new Promise((ok, no) => {
     const r = indexedDB.open(name, 2);
     r.onupgradeneeded = e => {
       const d = r.result, t = r.transaction;
@@ -23,11 +24,17 @@ export async function open(kind = 'w', name = 'nexus') {
     };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('NEXUS ist noch in einem anderen Tab offen. Schließe ihn und lade neu'));
   });
-  db.onversionchange = () => db.close();
+  const mine = db; mine.onversionchange = () => mine.close(); mine.onclose = () => { if (db === mine) db = null; };
 }
-/** One atomic transaction. fn may await requests of this transaction only. */
+/** One atomic transaction. fn may await requests of this transaction only, and may run twice: iOS sometimes drops the connection
+ * to its database service while the page is open. The aborted transaction left nothing behind, so it is repeated once on a new connection. */
 async function tx(stores, mode, fn) {
-  const t = db.transaction(stores, mode), end = new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error ?? new Error('Speichern abgebrochen')); });
+  try { return await once(stores, mode, fn); }
+  catch (e) { if (db && !['InvalidStateError', 'UnknownError', 'AbortError'].includes(e?.name)) throw e; reopening ??= (async () => { try { db?.close(); } catch { /* gone */ } await open(...args); })().finally(() => { reopening = null; }); await reopening; return once(stores, mode, fn); }
+}
+async function once(stores, mode, fn) {
+  if (!db) throw new DOMException('Datenbank getrennt', 'InvalidStateError');
+  const t = db.transaction(stores, mode, { durability: 'strict' }), end = new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error ?? new Error('Speichern abgebrochen')); });
   let out; try { out = await fn(...[stores].flat().map(s => t.objectStore(s))); } catch (e) { end.catch(() => {}); try { t.abort(); } catch { /* already over */ } throw e; }
   await end; return out;
 }
@@ -44,6 +51,8 @@ const change = make => tx(['remotes', 'kv'], 'readwrite', async (s, kv) => { con
 export const putRemote = r => change(() => r);
 export const delRemote = id => change(() => ({ id, deleted: true }));              // kept as a marker, else a merge would bring it back
 export const kvGet = k => tx('kv', 'readonly', s => req(s.get(k)));
+/** Existing value, or the one made now. Two open tabs agree on the same value. */
+export const kvInit = (k, make) => tx('kv', 'readwrite', async s => { const v = await req(s.get(k)); if (v !== undefined) return v; const n = make(); await req(s.put(n, k)); return n; });
 export const kvSet = (k, v) => tx('kv', 'readwrite', s => req(s.put(v, k)));
 /** {self: {id, kind, n}, seen: {id: n}}: what this database contains of itself and of others. */
 export const state = () => tx('kv', 'readonly', async s => ({ self: await req(s.get('self')), seen: await req(s.get('seen')) ?? {} }));

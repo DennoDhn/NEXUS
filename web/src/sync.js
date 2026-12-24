@@ -49,4 +49,4 @@ export function cut(d, count) {
   return { ...d, records, covers };
 }
 /** The database on the other connection path of the same phone: the one used last. */
-export const counterpart = (self, list) => list.find(d => d.id !== self.id && d.k !== self.kind && d.k !== 'w');
+export const counterpart = (self, list) => list.find(d => d.id !== self.id && d.k !== self.kind && d.k !== 'w' && d.key);

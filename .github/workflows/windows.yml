@@ -1,0 +1,69 @@
+name: Windows-Paket
+# Baut Firmware und Paket und prüft den ganzen Ablauf unter echtem Windows. Der Stick ist dabei emuliert (QEMU).
+on:
+  push:
+    paths: ["firmware/**", "tools/**", "web/**", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd web && npm run build
+      - name: Firmware bauen (ESP-IDF 5.5.7)
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w espressif/idf:v5.5.7 bash -c '
+            git config --global --add safe.directory "*"
+            idf.py -C firmware/ident -B /tmp/ident build && cp /tmp/ident/nexus_ident.bin tools/nexus-ident.bin
+            idf.py -C firmware/probe -B /tmp/probe build && cd /tmp/probe && python -m esptool --chip esp32 merge_bin -o /w/tools/nexus-probe.bin @flash_args'
+          cd tools && sha256sum nexus-probe.bin | sudo tee nexus-probe.sha256 && ls -l *.bin
+      - uses: actions/upload-artifact@v4
+        with: { name: firmware, path: tools/nexus-*, retention-days: 5 }
+  windows:
+    needs: firmware
+    runs-on: windows-latest
+    env: { PYTHONUTF8: "1", GH_TOKEN: "${{ github.token }}", NEXUS_TEST: "1" }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@v4
+        with: { name: firmware, path: tools }
+      - name: Paket bauen
+        run: |
+          pip install -q packaging
+          curl -sSLo py.zip https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg && mkdir py && (cd py && unzip -q ../py.zip)
+          mkdir whl && pip download -q -d whl --only-binary=:all: --platform win_amd64 --python-version 3.13 -r tools/package/requirements.txt
+          python tools/package/build_package.py py/tools whl NEXUS-Windows.zip
+      - name: Entpacken und die Dateien per Doppelklick-Weg starten
+        run: |
+          D="$RUNNER_TEMP/Neuer Ordner für Übung"; mkdir -p "$D"; powershell -c "Expand-Archive NEXUS-Windows.zip '$(cygpath -w "$D")'"; cd "$D/NEXUS"; ls
+          echo "RT=$(cygpath -m "$D")/NEXUS/runtime/python.exe" >> "$GITHUB_ENV"
+          printf '0\n' > n; printf 'e\n' > e
+          cmd //c "Weitere Optionen.cmd" < n | tee a; grep -q "Beenden" a
+          cmd //c "1 NEXUS installieren.cmd" < e | tee b; grep -q "Kein Stick angeschlossen" b
+          cmd //c "3 Alte Firmware wiederherstellen.cmd" < <(printf '\n') | tee c; grep -q "nichts verändert" c
+          ls "$USERPROFILE/NEXUS"
+      - name: Tests mit der mitgelieferten Laufzeit
+        run: '"$RT" tools/tests/test_tool.py'
+      - name: Sichern, installieren und wiederherstellen gegen einen emulierten ESP32
+        timeout-minutes: 12
+        run: |
+          gh release download esp-develop-9.2.2-20260417 -R espressif/qemu -p 'qemu-xtensa-softmmu*mingw32*' -D q && tar xf q/*.tar.xz -C q
+          python -c "
+          import os
+          open('flash.bin','wb').write(os.urandom(1<<20)*4); d=bytearray(124); d[13]=10; open('efuse.bin','wb').write(d)"
+          cp flash.bin flash2.bin; cp efuse.bin efuse2.bin
+          qemu() { q/qemu/bin/qemu-system-xtensa.exe -nographic -M esp32 -m 4M -drive file=$1,if=mtd,format=raw -global driver=esp32.gpio,property=strap_mode,value=0x0f -global driver=timer.esp32.timg,property=wdt_disable,value=true -drive file=$2,if=none,format=raw,id=efuse -global driver=nvram.esp32.efuse,property=drive,value=efuse -serial tcp:127.0.0.1:$3,server,nowait -monitor none < /dev/null > qemu$3.log 2>&1 & }
+          qemu flash.bin efuse.bin 5591; qemu flash2.bin efuse2.bin 5592; sleep 5; cat qemu*.log
+          "$RT" tools/tests/e2e_qemu.py 5591 flash.bin refuse r1 > r1.log 2>&1 & A=$!
+          "$RT" tools/tests/e2e_qemu.py 5592 flash2.bin install r2 > r2.log 2>&1 || { tail -c 3000 r2.log; exit 1; }
+          wait $A || { tail -c 3000 r1.log; exit 1; }
+          grep -aE '^(OK|REFUSED)' r1.log r2.log
+      - uses: actions/upload-artifact@v4
+        with: { name: NEXUS-Windows, path: NEXUS-Windows.zip, retention-days: 30, compression-level: 0 }

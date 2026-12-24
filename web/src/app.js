@@ -1,6 +1,6 @@
 import { encode, parseIrFile, parsePronto, toIrFile, PROTOCOLS, keyInfo, sortKeys, powerVariants } from './ir.js';
 import { checkBackup, behind, KINDS, counterpart } from './sync.js';
-import { Courier } from './courier.js';
+import { Courier, pairCode } from './courier.js';
 import * as store from './store.js';
 import { Device } from './device.js';
 import { summarize, vendor, company, security, camera, buildExport, loadVendors } from './data.js';
@@ -21,7 +21,8 @@ const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(
 const time = t => new Date(t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
 
 let tab = 'start', rows = [], remotes = [], busy = null, gaps = 0, info = null, openRemote = null, editing = false, progress = '', place = { self: { n: 0 }, seen: {} }, others = [], savedN = 0, stickDb = false, stickMail = false, frozen = false, partners = {}, sync = {};
-const missing = () => behind(place, others), trusted = () => others.find(d => d.id !== place.self.id && partners[d.id]);
+const isOk = d => !!d.key && partners[d.id] === d.key;                                // consent belongs to a key, not only to a name
+const missing = () => behind(place, others), trusted = () => others.find(d => d.id !== place.self.id && isOk(d));
 const unsaved = () => Math.max(0, place.self.n - Math.max(savedN, trusted()?.s?.[place.self.id] ?? 0));                // neither in a backup nor in the other browser
 const toggles = {};
 const dev = new Device({ bluetooth: !local, store: store.addRecords });
@@ -29,9 +30,9 @@ const courier = new Courier({ dev, store, app: APP, check: r => check(r), free: 
 globalThis.nx = { courier, dev, rows: () => rows };                                       // for tests and the browser console
 dev.addEventListener('state', () => { if (dev.state !== 'on') stickDb = false; if (dev.state !== 'on' && busy && !busy.survives) busy = null; head(); if (tab !== 'ir' || !editing) draw(); });
 dev.addEventListener('gap', e => { gaps += e.detail; });
-dev.addEventListener('storage-error', () => toast('Speichern fehlgeschlagen. Die Daten bleiben auf dem Stick, bis es klappt. Ist das iPhone voll?'));
+dev.addEventListener('storage-error', () => toast('Speichern fehlgeschlagen. Die Daten bleiben auf dem Stick, bis es klappt. Schließe den Browser ganz und öffne ihn neu. Hilft das nicht, prüfe den freien Speicher des iPhones.'));
 let drawTimer;
-function setInfo(r) { info = { ...r.data, at: r.at }; stickDb = !!info.db; stickMail = !!info.mail; store.kvSet('info', info).catch(() => {}); }
+function setInfo(r) { info = { ...r.data, at: r.at }; stickDb = !!info.db; stickMail = info.mail >= 2; store.kvSet('info', info).catch(() => {}); }
 dev.addEventListener('record', e => {
   const r = e.detail, d = r.data; rows.push(r); changed();
   if (d.t === 'info') setInfo(r);
@@ -128,14 +129,16 @@ const views = {
   },
 };
 const decide = (d, yes) => guard(async () => {
-  partners = { ...partners, [d.id]: yes }; await store.kvSet('partners', partners); sync = {};
+  partners = { ...partners, [d.id]: yes ? d.key : false }; await store.kvSet('partners', partners); sync = {};
   if (yes) changed(); else if (dev.state === 'on' && stickMail) await dev.send(`maildel ${d.id}`);
   draw();
 });
 function consentCard() {
-  const d = counterpart(place.self, others); if (!d || !stickMail || partners[d.id] !== undefined) return null;
-  return card('Automatisch abgleichen?', h('p', {}, `NEXUS hat auch in „${KINDS[d.k]}“ Daten gespeichert. Der Stick kann neue Einträge und Fernbedienungen zwischen beiden überbringen. Er speichert sie dafür kurz und löscht sie nach der Übergabe.`),
-    h('p', { className: 'dim' }, 'Stimme nur zu, wenn das dein eigenes iPhone ist. Die Frage kommt einmal in jedem der beiden Browser.'), h('div', { className: 'row' }, btn('Ja, abgleichen', decide(d, true), 'main'), btn('Nein', decide(d, false))));
+  const d = counterpart(place.self, others); if (!d || !stickMail || !courier.pair || partners[d.id] === false || isOk(d)) return null;
+  return card('Automatisch abgleichen?', h('p', {}, `NEXUS hat auch in „${KINDS[d.k]}“ Daten gespeichert. Der Stick kann neue Einträge und Fernbedienungen zwischen beiden überbringen. Er bewahrt sie dafür kurz verschlüsselt auf und löscht sie nach der Übergabe.`),
+    partners[d.id] && h('p', { className: 'warn' }, 'Der Schlüssel des anderen Browsers hat sich geändert. Vergleiche den Code besonders genau.'),
+    h('p', {}, 'Vergleichscode: ', h('b', {}, pairCode(courier.pair.pub, d.key))),
+    h('p', { className: 'dim' }, 'Stimme nur zu, wenn das dein eigenes iPhone ist. Die Frage kommt einmal in jedem der beiden Browser, und beide müssen denselben Code zeigen. Steht dort ein anderer, wähle „Nein“.'), h('div', { className: 'row' }, btn('Ja, abgleichen', decide(d, true), 'main'), btn('Nein', decide(d, false))));
 }
 function syncText() {
   if (sync.error) return h('p', { className: 'warn' }, `Abgleich nicht möglich: ${sync.error}`);
@@ -146,22 +149,22 @@ function syncText() {
 function placeWarning() {
   const m = missing(); if (!m.length && !(KIND === 's' && unsaved())) return null;
   return card('Daten an mehreren Orten',
-    m.map(d => h('p', { className: 'warn' }, partners[d.id] ? `In „${KINDS[d.k]}“ liegen ${d.missing} neue Änderungen. Sie kommen automatisch, sobald du den Stick dort und danach wieder hier verbindest.` : d.sameKind ? `Der Stick kennt eine zweite NEXUS-Datenbank in „${KINDS[d.k]}“ mit mindestens ${d.missing} Änderungen, die hier fehlen. Entweder hat der Browser seinen Speicher geleert, oder sie liegt auf einem anderen Gerät.` : `In „${KINDS[d.k] ?? 'einem anderen Browser'}“ liegen mindestens ${d.missing} Änderungen, die hier fehlen.`)),
+    m.map(d => h('p', { className: 'warn' }, isOk(d) ? `In „${KINDS[d.k]}“ liegen ${d.missing} neue Änderungen. Sie kommen automatisch, sobald du den Stick dort und danach wieder hier verbindest.` : d.sameKind ? `Der Stick kennt eine zweite NEXUS-Datenbank in „${KINDS[d.k]}“ mit mindestens ${d.missing} Änderungen, die hier fehlen. Entweder hat der Browser seinen Speicher geleert, oder sie liegt auf einem anderen Gerät.` : `In „${KINDS[d.k] ?? 'einem anderen Browser'}“ liegen mindestens ${d.missing} Änderungen, die hier fehlen.`)),
     KIND === 's' && unsaved() > 0 && h('p', {}, `${unsaved()} Änderungen liegen nur hier in Safari. Safari kann sie löschen, wenn du die Seite sieben Tage nicht nutzt. Sichere sie und führe sie in deiner Haupt-App zusammen.`),
     btn('Sichern und zusammenführen', () => { tab = 'daten'; draw(); scrollTo(0, 0); }, 'main'));
 }
 function placeCard() {
   const m = new Map(missing().map(d => [d.id, d.missing]));
-  return card('Speicherorte', h('p', {}, 'Du bist hier: ', h('b', {}, KINDS[KIND]), `. ${rows.length} Einträge, ${remotes.length} Fernbedienungen.`),
-    others.filter(d => d.id !== place.self.id).map(d => h('div', { className: 'item' }, h('b', {}, KINDS[d.k] ?? 'Anderer Browser'), h('div', { className: m.has(d.id) ? 'warn' : 'ok' }, m.has(d.id) ? `Mindestens ${m.get(d.id)} Änderungen fehlen hier` : 'Hier vollständig enthalten'), partners[d.id] && syncText(), h('div', { className: 'dim' }, `Kennung ${d.id}`),
-      d.k !== KIND && d.k !== 'w' && stickMail && (partners[d.id] ? btn('Abgleich beenden', decide(d, false)) : btn('Automatisch abgleichen', decide(d, true))),
+  return card('Speicherorte', h('p', {}, 'Du bist hier: ', h('b', {}, KINDS[KIND]), `. ${rows.length} Einträge, ${remotes.length} Fernbedienungen. Speicher angelegt: ${born ? time(born) : 'unbekannt'}.`),
+    others.filter(d => d.id !== place.self.id).map(d => h('div', { className: 'item' }, h('b', {}, KINDS[d.k] ?? 'Anderer Browser'), h('div', { className: m.has(d.id) ? 'warn' : 'ok' }, m.has(d.id) ? `Mindestens ${m.get(d.id)} Änderungen fehlen hier` : 'Hier vollständig enthalten'), isOk(d) && syncText(), h('div', { className: 'dim' }, `Kennung ${d.id}`),
+      d.k !== KIND && d.k !== 'w' && stickMail && (isOk(d) ? btn('Abgleich beenden', decide(d, false)) : partners[d.id] === false && btn('Wieder abgleichen …', guard(async () => { const { [d.id]: _, ...rest } = partners; partners = rest; await store.kvSet('partners', partners); tab = 'start'; draw(); scrollTo(0, 0); }))),
       btn('Gibt es nicht mehr', guard(async () => { if (!confirm('Diesen Speicherort aus der Liste entfernen? NEXUS warnt dann nicht mehr vor den dort fehlenden Einträgen. Gelöscht wird nichts.')) return; if (dev.state !== 'on' || !stickDb) throw new Error('Verbinde zuerst den Stick, denn er führt diese Liste'); await dev.send(`dbdel ${d.id}`); })))),
     h('p', { className: 'dim', style: 'margin-top:10px' }, 'Jeder Browser und jede Adresse hat auf dem iPhone einen eigenen Speicher, den nur er selbst lesen kann. Der Stick kann beide automatisch abgleichen. Ohne Stick geht es mit „Alles sichern“ dort und „Sicherung zusammenführen“ hier.'),
     stickMail && btn('Zwischenspeicher des Sticks leeren', guard(async () => { await dev.send('maildel all'); toast('Geleert. Beim nächsten Abgleich wird neu übertragen'); })));
 }
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 const lastBlock = (t, end) => { const e = rows.findLastIndex(r => r.data.t === end); if (e < 0) return []; const out = []; for (let i = e - 1; i >= 0 && rows[i].data.t !== end; i--) if (rows[i].data.t === t && rows[i].session === rows[e].session) out.push(rows[i].data); return out; };
-let nxLoss = null, lastBackup = null;
+let nxLoss = null, lastBackup = null, born = null;
 async function lossTest(n = 300, cuts = 5) {
   const from = rows.length, p = run(`loss ${n}`, 'Abrisstest', { survives: true });
   for (let i = 0; i < cuts; i++) { await sleep(900); dev.drop(); for (let k = 0; k < 200 && dev.state !== 'on'; k++) await sleep(100); if (dev.state !== 'on') throw new Error('Verbindung kam nach der Trennung nicht zurück'); }
@@ -171,7 +174,15 @@ async function lossTest(n = 300, cuts = 5) {
   await store.addRecords([{ session: dev.session, seq: 0, at: Date.now(), data: { t: 'loss_result', ...nxLoss } }]); rows = await store.allRecords(); draw(); await dev.send(`note loss n=${n} cuts=${cuts} missing=${nxLoss.missing} resyncs=${dev.rx.stats.resyncs} source_drops=${dev.rx.stats.droppedAtSource} app=${APP}`).catch(() => {}); return nxLoss;
 }
 globalThis.nx.lossTest = lossTest; globalThis.nx.run = run;
-async function series() { for (const [c, l] of [['wifi', 'WLAN'], !local && ['bt 10', 'Bluetooth'], ['through 10', 'Übertragung'], ['coex 3', 'WLAN + Übertragung'], ['soak 10', 'Dauerlauf']].filter(Boolean)) await run(c, l); await lossTest(); toast('Messreihe fertig. Unter „Daten“ exportieren.'); }
+/** What this browser says about its own storage, measured, for the test report. */
+async function storageTest() {
+  const s = navigator.storage, t0 = performance.now(), probe = crypto.getRandomValues(new Uint32Array(1))[0]; await store.kvSet('probe', probe); const ok = await store.kvGet('probe') === probe, ms = Math.round(performance.now() - t0);
+  const persisted = await s?.persisted?.().catch(() => null) ?? null, est = await s?.estimate?.().catch(() => null);
+  await store.addRecords([{ session: dev.session ?? 'local', seq: 0, at: Date.now(), data: { t: 'storage', kind: KIND, ok, ms, persisted, since: born, entries: rows.length, quota_mb: est ? Math.round(est.quota / 1048576) : null, used_kb: est ? Math.round(est.usage / 1024) : null, secure: isSecureContext, zip: !!globalThis.CompressionStream, agent: navigator.userAgent, app: APP } }]);
+  rows = await store.allRecords();
+}
+globalThis.nx.storageTest = storageTest;
+async function series() { await storageTest(); for (const [c, l] of [['wifi', 'WLAN'], !local && ['bt 10', 'Bluetooth'], ['through 10', 'Übertragung'], ['coex 3', 'WLAN + Übertragung'], ['soak 10', 'Dauerlauf']].filter(Boolean)) await run(c, l); await lossTest(); toast('Messreihe fertig. Unter „Daten“ exportieren.'); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let leave = null;
 async function save(name, text) {
@@ -273,7 +284,7 @@ function draw() {
   const y = scrollY; $('main').replaceChildren(...views[tab]().flat().filter(Boolean)); scrollTo(0, y);
   document.querySelectorAll('nav button').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
 }
-async function reload() { rows = await store.allRecords(); remotes = await store.remotes(); nxLoss = await store.kvGet('loss'); lastBackup = await store.kvGet('backup'); savedN = await store.kvGet('savedN') ?? 0; others = await store.kvGet('others') ?? []; partners = await store.kvGet('partners') ?? {}; place = await store.state(); const i = rows.findLast(r => r.data.t === 'info'); info = await store.kvGet('info') ?? (i ? { ...i.data, at: i.at } : null); draw(); }
+async function reload() { rows = await store.allRecords(); remotes = await store.remotes(); nxLoss = await store.kvGet('loss'); lastBackup = await store.kvGet('backup'); savedN = await store.kvGet('savedN') ?? 0; others = await store.kvGet('others') ?? []; partners = await store.kvGet('partners') ?? {}; await courier.key(); born = await store.kvInit('born', Date.now); place = await store.state(); const i = rows.findLast(r => r.data.t === 'info'); info = await store.kvGet('info') ?? (i ? { ...i.data, at: i.at } : null); draw(); }
 $('#conn').addEventListener('click', connect);
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => { if (frozen) { frozen = false; leave?.(); } tab = b.dataset.tab; editing = false; finder = null; draw(); scrollTo(0, 0); }));
 store.open(KIND).then(async () => { if (!local && isSecureContext) navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {}); await reload(); document.body.dataset.ready = '1'; }).catch(e => { $('main').textContent = `Speicher nicht verfügbar: ${e.message}. Privates Surfen ausschalten und neu laden.`; });

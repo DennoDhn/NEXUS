@@ -11,8 +11,10 @@ Bluetooth und WLAN nutzen dieselben Pakete und Befehle. USB (115200 Baud) nimmt 
 | `info`, `wifi`, `bt <s>`, `all` | Zustand, WLAN, Bluetooth, Gesamtanalyse (sendet nie Infrarot) |
 | `net\t<Name>\t<Passwort>` | Geräte im eigenen Heimnetz, Passwort wird nicht gespeichert |
 | `mode 0/1/2`, `off`, `stop` | Betriebsart, Ausschalten, Abbruch |
-| `db <id> <n> <Art> <id>:<n> …` | Datenbank meldet Kennung, Änderungszahl und was sie von anderen enthält |
+| `db <id> <n> <Art> <Schlüssel> <id>:<n> …` | Datenbank meldet Kennung, Änderungszahl, öffentlichen Schlüssel und was sie von anderen enthält |
 | `dbdel <id>` | Speicherort vergessen |
-| `mail`, `fetch <an>`, `maildel <an>/all` | Pakete auflisten, abholen, löschen |
-| `post <an> <von> <Länge> <CRC32> <Kennzeichen>` | Paket ankündigen, danach Teile `[2][Position u32][Daten]`, jeder wird bestätigt |
+| `mail <Unixzeit>`, `fetch <an>`, `maildel <an>/all` | Pakete auflisten und veraltete löschen, abholen, löschen. `clean:1` heißt: gelöscht und leer zurückgelesen |
+| `post <an> <von> <Länge> <CRC32> <Kennzeichen> <Unixzeit>` | Paket ankündigen, danach Teile `[2][Position u32][Daten]`, jeder wird bestätigt |
 | `soak coex loss through energy batt battlog heap display buttons irtest` | Messungen für den Hardwaretest |
+
+**Paketinhalt:** `[2][Nonce 24 Byte][NaCl-Box]`. Darin liegt mit deflate komprimiertes JSON mit Absender, Empfänger und den Einträgen.

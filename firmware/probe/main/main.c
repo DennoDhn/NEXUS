@@ -1,9 +1,10 @@
-// NEXUS Probe 0.3.1: measuring firmware for the M5StickC Plus (first generation incl. v1.1).
+// NEXUS Probe 0.3.2: measuring firmware for the M5StickC Plus (first generation incl. v1.1).
 // One command set for USB serial (115200 baud, one command per line), Bluetooth and the built-in web page.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "board.h"
+#include "bootloader_random.h"
 #include "driver/uart.h"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
@@ -27,32 +28,32 @@ static int64_t s_awake; static volatile bool s_busy;
 
 static void info(void) {
     esp_chip_info_t c; uint32_t fl = 0; nx_power_t p = {0}; esp_chip_info(&c); esp_flash_get_size(NULL, &fl); int pe = board_power_read(&p);
-    nx_out("info", "\"fw\":\"%s\",\"proto\":1,\"db\":1,\"mail\":1,\"mode\":%u,\"rev\":%d,\"flash_mb\":%lu,\"axp192\":%d,\"reset\":%d,\"uptime_s\":%lld,\"power_ok\":%d,\"vbat\":%.3f,\"usb\":%d,\"ma\":%.1f", esp_app_get_description()->version,
+    nx_out("info", "\"fw\":\"%s\",\"proto\":1,\"db\":1,\"mail\":2,\"mode\":%u,\"rev\":%d,\"flash_mb\":%lu,\"axp192\":%d,\"reset\":%d,\"uptime_s\":%lld,\"power_ok\":%d,\"vbat\":%.3f,\"usb\":%d,\"ma\":%.1f", esp_app_get_description()->version,
            nx_mode, c.revision, (unsigned long)(fl >> 20), board_is_plus1(), esp_reset_reason(), esp_timer_get_time() / 1000000, !pe, p.vbat, p.vbus_ok, p.ibat_ma);
 }
 static void off(void) { nx_out("off", "\"mode\":%u", nx_mode); vTaskDelay(pdMS_TO_TICKS(300)); board_lcd_fill(0); board_power_off(); nx_out("off", "\"error\":\"still_running\""); }
 static void set_mode(uint8_t m) { nvs_handle_t h; if (!nvs_open("nx", NVS_READWRITE, &h)) { nvs_set_u8(h, "mode", m); nvs_commit(h); nvs_close(h); } }
 // Browsers keep separate databases that cannot see each other. The stick remembers "id, number of changes, kind" of each one and
-// how much it contains of the others, so that the app can say and send what is missing. No contents. Most recently used first.
-#define PLACES 6
+// how much it contains of the others, and its public key, so that the app can say and send what is missing. No contents. Most recently used first.
+#define PLACES 4
 #define SEEN 8
-typedef struct { uint32_t id, n; char kind, pad[3]; struct { uint32_t id, n; } seen[SEEN]; } place_t;
+typedef struct { uint32_t id, n; char kind, key[44], pad[3]; struct { uint32_t id, n; } seen[SEEN]; } place_t;
 static void places(const char *c) {
-    static place_t p[PLACES]; static bool loaded; nvs_handle_t h; size_t l = sizeof p; unsigned long id = 0, n = 0; char k = 'w'; bool dirty = false; int at = 0;
+    static place_t p[PLACES]; static bool loaded; nvs_handle_t h; size_t l = sizeof p; unsigned long id = 0, n = 0; char k = 'w'; bool dirty = false; int at = 0; char key[44];
     if (nvs_open("nx", NVS_READWRITE, &h)) return;
     if (!loaded) { if (nvs_get_blob(h, "places", p, &l) || l != sizeof p) memset(p, 0, sizeof p); loaded = true; }
     if (sscanf(c, "dbdel %lx", &id) == 1 && id) { for (int i = 0; i < PLACES; i++) if (p[i].id == id) { memmove(p + i, p + i + 1, (PLACES - 1 - i) * sizeof *p); memset(p + PLACES - 1, 0, sizeof *p); dirty = true; break; } }
-    else if (sscanf(c, "db %lx %lu %c%n", &id, &n, &k, &at) == 3 && id && (k == 'b' || k == 's' || k == 'w')) {
+    else if (sscanf(c, "db %lx %lu %c %43[A-Za-z0-9_-]%n", &id, &n, &k, key, &at) == 4 && strlen(key) == 43 && id && (k == 'b' || k == 's' || k == 'w')) {
         int i = 0; while (i < PLACES - 1 && p[i].id != id) i++;    // not found: the least recently used entry is replaced
-        static place_t e; memset(&e, 0, sizeof e); e.id = id; e.n = p[i].id == id && p[i].n > n ? p[i].n : n; e.kind = k;
+        static place_t e; memset(&e, 0, sizeof e); e.id = id; e.n = p[i].id == id && p[i].n > n ? p[i].n : n; e.kind = k; strcpy(e.key, key);
         for (int j = 0, u; j < SEEN && sscanf(c + at, " %lx:%lu%n", &id, &n, &u) == 2; j++, at += u) { e.seen[j].id = id; e.seen[j].n = n; }
         dirty = i || memcmp(&p[0], &e, sizeof e); memmove(p + 1, p, i * sizeof *p); p[0] = e;
     }
     if (dirty) { nvs_set_blob(h, "places", p, sizeof p); nvs_commit(h); }
     nvs_close(h);
-    static char o[1376]; int w = 0; o[0] = 0;                      // worst case 6 * (49 + 8 * 22) bytes
+    static char o[1376]; int w = 0; o[0] = 0;                      // worst case 4 * (102 + 8 * 22) bytes
     for (int i = 0; i < PLACES; i++) if (p[i].id) {
-        w += snprintf(o + w, sizeof o - w, "%s{\"id\":\"%08lx\",\"n\":%lu,\"k\":\"%c\",\"s\":{", w ? "," : "", (unsigned long)p[i].id, (unsigned long)p[i].n, p[i].kind);
+        w += snprintf(o + w, sizeof o - w, "%s{\"id\":\"%08lx\",\"n\":%lu,\"k\":\"%c\",\"key\":\"%s\",\"s\":{", w ? "," : "", (unsigned long)p[i].id, (unsigned long)p[i].n, p[i].kind, p[i].key);
         for (int j = 0; j < SEEN && p[i].seen[j].id; j++) w += snprintf(o + w, sizeof o - w, "%s\"%08lx\":%lu", j ? "," : "", (unsigned long)p[i].seen[j].id, (unsigned long)p[i].seen[j].n);
         w += snprintf(o + w, sizeof o - w, "}}");
     }
@@ -68,7 +69,7 @@ static void buttons(void) {
     nx_out("buttons", "\"a\":%d,\"b\":%d", a, b);
 }
 static void screen(const char *l2, const char *l3) {
-    board_lcd_fill(BG); board_text(1, "NEXUS", 0x2E9A, BG); board_text(2, "Test 0.3.1", 0xFFFF, BG); board_text(4, l2, 0xFFFF, BG); board_text(5, l3, 0xFFFF, BG);
+    board_lcd_fill(BG); board_text(1, "NEXUS", 0x2E9A, BG); board_text(2, "Test 0.3.2", 0xFFFF, BG); board_text(4, l2, 0xFFFF, BG); board_text(5, l3, 0xFFFF, BG);
     board_text(13, "B 2 s: Aus", 0x9CF3, BG);
 }
 static void run(char *c, size_t n) {
@@ -115,16 +116,18 @@ void app_main(void) {
     if (board_is_plus1()) { board_power_init(); board_lcd_init(); } else nx_out("stop", "\"why\":\"no_axp192\"");
     esp_ota_mark_app_valid_cancel_rollback();
     uart_driver_install(UART_NUM_0, 1024, 0, 0, NULL, 0);
-    char ssid[16] = "", pass[12] = ""; nvs_handle_t h;
+    char ssid[16] = "", pass[16] = ""; nvs_handle_t h;
     if (!nvs_open("nx", NVS_READWRITE, &h)) {
         nvs_get_u8(h, "mode", &nx_mode); size_t l = sizeof pass;
-        if (nvs_get_str(h, "ap", pass, &l)) { snprintf(pass, sizeof pass, "%05lu%05lu", (unsigned long)(esp_random() % 100000), (unsigned long)(esp_random() % 100000)); nvs_set_str(h, "ap", pass); }
+        if (nvs_get_str(h, "ap", pass, &l) || strlen(pass) < 12) {    // 59 bits: a recorded handshake cannot be guessed. Digits alone could.
+            bootloader_random_enable(); for (int i = 0; i < 12; i++) pass[i] = "abcdefghjkmnpqrstuvwxyz23456789"[esp_random() % 31]; bootloader_random_disable(); pass[12] = 0; nvs_set_str(h, "ap", pass);
+        }
         if (nx_mode == MODE_BENCH) nvs_set_u8(h, "mode", MODE_BLE);   // one run only
         nvs_commit(h); nvs_close(h);
     }
     if (board_btn_a() && board_is_plus1()) nx_mode = nx_mode == MODE_AP ? MODE_BLE : MODE_AP;     // A held while switching on
     uint8_t mac[6]; esp_read_mac(mac, ESP_MAC_WIFI_STA); snprintf(ssid, sizeof ssid, "NEXUS-%02X%02X", mac[4], mac[5]);
-    info(); heap_line("boot");
+    mail_init(); info(); heap_line("boot");
     if (nx_mode == MODE_AP) screen(ssid, pass); else screen(nx_mode == MODE_BENCH ? "Messung läuft" : "Bluetooth bereit", "");
 #if CONFIG_NX_RADIO
     wifi_up(nx_mode == MODE_AP, ssid, pass); vTaskDelay(pdMS_TO_TICKS(500)); heap_line("wifi");

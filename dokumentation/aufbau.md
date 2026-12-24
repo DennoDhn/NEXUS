@@ -2,7 +2,7 @@
 
 ## GitHub Pages
 
-Quelle: Settings → Pages → Branch `main`, Ordner **`/docs`**. In `docs/` liegen genau `index.html`, `sw.js` und `.nojekyll`.
+Quelle: Settings → Pages → Branch `main`, Ordner **`/docs`**. In `docs/` liegen `index.html`, `sw.js`, `.nojekyll` und `docs/index.html`, eine Weiterleitung von der anfangs genutzten Adresse `/NEXUS/docs/`.
 `_config.yml` im Hauptverzeichnis ist die zweite Sicherung: Steht die Quelle auf `/ (root)`, liefert Pages trotzdem nur die Web-App aus, dann unter `/NEXUS/docs/`. Der Browserspeicher hängt an der Domain, nicht am Pfad. Ein Wechsel der Quelle verliert also keine Daten.
 
 ## Nichts Privates im Repository
@@ -15,7 +15,7 @@ Quelle: Settings → Pages → Branch `main`, Ordner **`/docs`**. In `docs/` lie
 
 - Web-App: `cd web && npm run build` schreibt `docs/` und `firmware/probe/main/stick.html.gz` (Node 22, keine Abhängigkeiten)
 - Firmware: danach `cd firmware/probe && idf.py build` (ESP-IDF 5.5.7)
-- Windows-Paket: `tools/package/build_package.py`. Fertige Pakete liegen nicht im Repository.
+- Windows-Paket: `tools/package/build_package.py`. GitHub baut es bei jeder Änderung und prüft es unter Windows (Actions → Windows-Paket → Artifacts). Im Repository selbst liegen keine fertigen Pakete.
 
 ## Zwei Browser, ein iPhone
 
@@ -26,7 +26,7 @@ iOS trennt den Speicher nach App und Adresse. Jede Datenbank hat daher eine zuf�
 - Geht ein Paket verloren, berechnet der Absender es neu. Er löscht nie eigene Daten.
 - Passt nicht alles hinein (rund 76 KB komprimiert), folgt der Rest beim nächsten Mal.
 - Gelöschte Messdaten werden dem anderen Browser nicht weggenommen, gelöschte Fernbedienungen schon.
-- Das Paket ist auf dem Stick nicht verschlüsselt. Wer den Stick besitzt oder gekoppelt ist, könnte es bis zur Abholung lesen. „Zwischenspeicher leeren“ löscht es sofort.
+- Das Paket ist von Browser zu Browser verschlüsselt, siehe [sicherheit.md](sicherheit.md).
 
 ## Speicheraufteilung (4 MB)
 

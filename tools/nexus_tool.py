@@ -1,9 +1,10 @@
 """NEXUS Werkzeug: erkennt den StickC Plus, sichert die alte Firmware, installiert NEXUS, testet und packt das Testpaket."""
+# SPDX-License-Identifier: GPL-2.0-or-later (lädt esptool als Bibliothek, siehe LICENSE)
 import argparse, contextlib, hashlib, json, os, re, struct, subprocess, sys, time, zipfile
 from datetime import datetime
 from pathlib import Path
 
-VERSION = "0.3.1"
+VERSION = "0.3.2"
 HERE = Path(__file__).resolve().parent
 FLASH = 4 * 1024 * 1024
 os.environ["ESPTOOL_STUB_VERSION"] = "1"   # der ältere, seit Jahren bewährte Lader; mit ihm ist dieser Ablauf im Emulator geprüft
@@ -17,6 +18,21 @@ def yes(t):
         a = ask(f"{t} [j/n]").lower()
         if a in ("j", "ja", "n", "nein"): return a[0] == "j"
 class Stop(Exception): pass
+USB = {0x0403: "https://ftdichip.com/drivers/vcp-drivers/", 0x1A86: "https://www.wch-ic.com/downloads/CH343SER_ZIP.html", 0x10C4: "https://www.silabs.com/developer-tools/usb-to-uart-bridge-vcp-drivers"}   # USB-Chips von M5Stack-Geräten
+
+
+def without_driver():
+    """USB-Seriell-Chips, die Windows sieht, die aber keinen COM-Anschluss haben: Herstellernummern."""
+    if sys.platform != "win32": return []
+    with contextlib.suppress(Exception):
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-PnpDevice -PresentOnly | ForEach-Object InstanceId"], capture_output=True, text=True, timeout=30).stdout
+        return sorted({int(v, 16) for v in re.findall(r"USB\\VID_([0-9A-F]{4})", r)} & set(USB))
+    return []
+def stay_awake():
+    """Der PC soll nicht mitten in der Übertragung einschlafen. Gilt nur, solange das Werkzeug läuft."""
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
 
 
 # ---------------------------------------------------------------- Beurteilung (ohne Geräte testbar)
@@ -121,15 +137,18 @@ class Tool:
         from serial.tools import list_ports
         while True:
             ports = [p for p in list_ports.comports() if p.vid is not None]
-            if len(ports) == 1: p = ports[0]
+            likely = [p for p in ports if p.vid in USB]
+            if len(likely) == 1: p = likely[0]
+            elif len(ports) == 1: p = ports[0]
             elif ports:
                 for i, x in enumerate(ports, 1): say(f"  {i}: {x.device}  {x.description}")
                 a = ask("Welcher Anschluss ist der Stick? Nummer (im Zweifel Stick abziehen, Enter drücken und vergleichen):")
                 if not a.isdigit() or not 1 <= int(a) <= len(ports): continue
                 p = ports[int(a) - 1]
             else:
+                for v in without_driver(): say(f"\nWindows sieht den Stick, aber der Treiber fehlt. Bitte installieren und den Stick neu einstecken:\n  {USB[v]}"); self.note(f"Treiber fehlt fuer {v:04x}")
                 say("\nKein Stick gefunden. Prüfe bitte:\n  - Steckt das USB-Kabel direkt im PC und kann es Daten übertragen (nicht nur laden)?\n  - Ist der Stick eingeschaltet (Taste links kurz drücken)?\n"
-                    "  - Zeigt der Geräte-Manager unter 'Andere Geräte' ein Fragezeichen? Dann fehlt der Treiber: https://ftdichip.com/drivers/vcp-drivers/")
+                    "  - Hilft beides nicht: Windows-Update einmal suchen lassen, es bringt den Treiber meist selbst mit.")
                 if ask("Enter = nochmal suchen, e = abbrechen:").lower() == "e": raise Stop("Kein Stick angeschlossen.")
                 continue
             self.note(f"USB {p.vid:04x}:{p.pid:04x} {p.description}"); self.usb = f"{p.vid:04x}:{p.pid:04x}"; self.port = p.device; say(f"Stick gefunden an {p.device}."); return self.port
@@ -173,7 +192,7 @@ class Tool:
             say("Das kann an der alten Firmware liegen. Schau bitte auf das Gerät: Display etwa 1,1 Zoll (rund 25 x 14 mm Bild), Aufdruck 'M5StickC Plus'.")
             code = "PLUS1" if yes("Trifft beides zu?") else "NEIN"; self.save(sichtpruefung=code)
         self.identified = code
-        if code != "PLUS1": raise Stop("Es wird nichts installiert. Schick mir bitte das Testpaket (Menüpunkt 5), dann sehen wir weiter.")
+        if code != "PLUS1": self.export(); raise Stop("Es wird nichts installiert, der Stick ist unverändert. Schick mir bitte das Testpaket, dann sehen wir weiter.")
         return code
 
     def esptool(self, baud, *args):
@@ -190,35 +209,41 @@ class Tool:
         f = Path(self.state.get("backup", {}).get("datei") or self.out / "bruce-sicherung.bin")
         if self.state.get("backup", {}).get("geraet") == self.state["geraet"] and f.exists() and hashlib.sha256(f.read_bytes()).hexdigest() == self.state["backup"]["sha256"]:
             say("Eine geprüfte Sicherung dieses Sticks liegt schon vor."); return
-        say("Bruce wird nicht mehr gebraucht. Die Sicherung ist nur dein Rückweg, falls etwas schiefgeht. Dauer je nach Kabel 1 bis 8 Minuten.")
-        if not yes("Sicherung anlegen (empfohlen)?"):
-            if ask("Ohne Sicherung gibt es keinen Weg zurück zum jetzigen Zustand. Zum Bestätigen OHNE SICHERUNG tippen:") != "OHNE SICHERUNG": return self.backup()
-            self.note("Sicherung auf Wunsch übersprungen"); self.save(ohne_sicherung=True); return
+        say("Der jetzige Inhalt wird vollständig gesichert. Das ist dein Rückweg. Dauer je nach Kabel 1 bis 8 Minuten.")
         if f.exists(): f = self.out / f"bruce-sicherung-{datetime.now():%Y%m%d-%H%M%S}.bin"
         tmp = f.with_suffix(".teil"); self.esptool_any("read-flash", "0", hex(FLASH), tmp); data = tmp.read_bytes(); n = check_backup(data)
         say("Vergleiche die Sicherung noch einmal mit dem Stick ..."); self.esptool_any("verify-flash", "0", tmp); tmp.replace(f)
-        self.save(ohne_sicherung=False, backup={"datei": str(f), "sha256": hashlib.sha256(data).hexdigest(), "geraet": self.state["geraet"], "partitionen": n})
+        self.save(backup={"datei": str(f), "sha256": hashlib.sha256(data).hexdigest(), "geraet": self.state["geraet"], "partitionen": n})
         say(f"Gesichert und geprüft: {f}\nDie Datei kann WLAN-Passwörter enthalten. Behalte sie für dich, sie kommt nicht ins Testpaket.")
+
+    def write(self, *args):
+        """Schreibt und liest zur Kontrolle alles zurück. Bricht es ab, bleibt der Stick über USB erreichbar."""
+        try: self.esptool_any("write-flash", *args); self.esptool_any("verify-flash", *args[-2:])
+        except Stop as e: raise Stop(f"{e}\nDer Stick ist nicht defekt, aber noch nicht vollständig beschrieben. Starte dieselbe Datei einfach noch einmal.")
 
     def install(self):
         say("\n--- Schritt 3: NEXUS installieren ---")
         if self.identified != "PLUS1": raise Stop("Installation nur nach eindeutiger Erkennung in diesem Durchlauf.")
         fw = HERE / "nexus-probe.bin"; want = (HERE / "nexus-probe.sha256").read_text().split()[0]
         if hashlib.sha256(fw.read_bytes()).hexdigest() != want: raise Stop("Die Firmware-Datei ist beschädigt. Bitte das Paket neu entpacken.")
-        if not (self.state.get("backup", {}).get("geraet") == self.state["geraet"] or self.state.get("ohne_sicherung")): raise Stop("Erst sichern, dann installieren.")
-        say("Der komplette Speicher des Sticks wird jetzt gelöscht und durch NEXUS ersetzt. Bruce ist danach vom Stick verschwunden.")
-        if ask("Zum Fortfahren INSTALLIEREN tippen:") != "INSTALLIEREN": raise Stop("Nicht installiert, der Stick ist unverändert.")
-        self.esptool_any("write-flash", "--erase-all", "0x0", fw); self.save(installiert=datetime.now().isoformat(timespec="seconds")); say("Installiert. Der Stick startet jetzt mit NEXUS.")
+        if not (self.state.get("backup", {}).get("geraet") == self.state["geraet"] and Path(self.state["backup"]["datei"]).exists()): raise Stop("Erst sichern, dann installieren.")
+        say("Der Stick ist erkannt und gesichert. Jetzt wird sein kompletter Speicher durch NEXUS ersetzt.")
+        if not yes("NEXUS installieren?"): raise Stop("Nicht installiert, der Stick ist unverändert.")
+        self.write("--erase-all", "0x0", fw); self.save(installiert=datetime.now().isoformat(timespec="seconds")); say("Installiert. Der Stick startet jetzt mit NEXUS.")
 
     def restore(self):
-        say("\n--- Bruce zurückspielen ---"); b = self.state.get("backup")
-        if not b or not Path(b["datei"]).exists(): raise Stop("Es gibt keine Sicherung in diesem Ordner.")
+        say("\n--- Alte Firmware wiederherstellen ---"); b = self.state.get("backup")
+        if not b or not Path(b["datei"]).exists():
+            f = Path(ask("Hier liegt keine Sicherung. Ziehe die Datei bruce-sicherung.bin in dieses Fenster und drücke Enter (nur Enter = abbrechen):").strip('"') or "-")
+            if not f.is_file(): raise Stop("Keine Sicherung gewählt, nichts verändert.")
+            b = {"datei": str(f), "sha256": hashlib.sha256(f.read_bytes()).hexdigest(), "geraet": None}
         data = Path(b["datei"]).read_bytes(); check_backup(data)
         if hashlib.sha256(data).hexdigest() != b["sha256"]: raise Stop("Die Sicherungsdatei wurde verändert und wird nicht benutzt.")
         self.identify()
-        if b["geraet"] != self.state["geraet"]: raise Stop("Die Sicherung stammt von einem anderen Stick.")
-        if ask("NEXUS wird durch die Sicherung ersetzt. Zum Fortfahren ZURÜCK tippen:").upper() not in ("ZURÜCK", "ZURUECK"): raise Stop("Nichts verändert.")
-        self.esptool_any("write-flash", "0x0", b["datei"]); say("Die alte Firmware ist wieder auf dem Stick.")
+        if b["geraet"] is None and not yes("Stammt diese Sicherung sicher von genau diesem Stick?"): raise Stop("Nichts verändert.")
+        if b["geraet"] not in (None, self.state["geraet"]): raise Stop("Die Sicherung stammt von einem anderen Stick.")
+        if not yes("NEXUS wird durch die Sicherung ersetzt. Fortfahren?"): raise Stop("Nichts verändert.")
+        self.write("0x0", b["datei"]); self.save(installiert=None); say("Die alte Firmware ist wieder auf dem Stick.")
 
     # ------------------------------------------------------------ Tests
     @contextlib.contextmanager
@@ -256,7 +281,7 @@ class Tool:
         say("\n--- Schritt 4: Automatische Tests am PC (etwa 4 Minuten) ---"); self.find_port()
         with self.console() as s:
             s.write(b"\ninfo\n")
-            if self.wait(s, lambda e: e.get("t") == "info", 20) is None: raise Stop("NEXUS antwortet nicht. Stick mit der linken Taste einschalten und Menüpunkt 2 wählen.")
+            if self.wait(s, lambda e: e.get("t") == "info", 20) is None: raise Stop("NEXUS antwortet nicht. Stick mit der linken Taste einschalten und '2 NEXUS testen' noch einmal starten.")
             self.run(s, "info")
             say("Display: Es erscheinen Rot, Grün, Blau und Weiß mit Beschriftung."); self.run(s, "display", 20); self.answer("display", "Waren Farben und Beschriftung richtig?")
             say("Tasten: Drücke jetzt innerhalb von 10 Sekunden kurz beide Tasten (große Taste vorne, kleine rechts)."); r = self.run(s, "buttons", 15)
@@ -304,20 +329,25 @@ class Tool:
         report += ["", *(f"Antwort {k}: {'ja' if v else 'nein'}" for k, v in self.state.get("antworten", {}).items()), f"Bemerkung: {self.state.get('bemerkung', '')}", f"Akku: {self.state.get('akku', 'nicht gemessen')}"]
         f = self.out / f"NEXUS-Testpaket-{datetime.now():%Y%m%d-%H%M%S}.zip"
         with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z: z.writestr("bericht.txt", "\n".join(report)); z.writestr("protokoll.txt", "\n".join(clean)); z.writestr("stand.json", json.dumps(st, indent=1, ensure_ascii=False))
-        say("\n".join(report)); say(f"\nTestpaket: {f}\nNetznamen, Gerätenamen und Adressen sind durch Platzhalter ersetzt. Die Bruce-Sicherung ist nicht enthalten."); return f
+        say("\n".join(report)); say(f"\nTestpaket: {f}\nNetznamen, Gerätenamen und Adressen sind durch Platzhalter ersetzt. Die Sicherung ist nicht enthalten.")
+        if sys.platform == "win32" and sys.stdin.isatty(): subprocess.Popen(["explorer", f"/select,{f}"])
+        return f
 
 
 def main(argv=None):
-    a = argparse.ArgumentParser(); a.add_argument("--port"); a.add_argument("--before", default="default-reset"); a.add_argument("--out", default=str(HERE.parent / "NEXUS-Ergebnisse")); a = a.parse_args(argv)
+    a = argparse.ArgumentParser(); a.add_argument("--port"); a.add_argument("--before", default="default-reset"); a.add_argument("--out", default=None); a.add_argument("aktion", nargs="?", choices=["installieren", "testen", "wiederherstellen"]); a = a.parse_args(argv); stay_awake()
+    old = HERE.parent / "NEXUS-Ergebnisse"; a.out = a.out or str(old if (old / "stand.json").exists() else Path.home() / "NEXUS")   # außerhalb des Pakets und von OneDrive, damit die Sicherung bleibt und lokal bleibt
     for f in (sys.stdout, sys.stderr):
         with contextlib.suppress(Exception): f.reconfigure(encoding="utf-8", errors="replace")
     t = Tool(a.port, a.before, a.out); say(f"NEXUS Werkzeug {VERSION} für den M5StickC Plus (auch v1.1)\nErgebnisse landen in: {t.out}")
-    full = lambda: (t.identify(), t.backup(), t.install(), t.hardware_tests(), t.phone_tests(), t.export())
+    setup = lambda: (t.identify(), t.backup(), t.install(), say("\nFertig. Als Nächstes: '2 NEXUS testen' doppelklicken."))
     tests = lambda: (t.hardware_tests(), t.phone_tests(), t.export())
-    menu = {"1": ("Alles der Reihe nach: erkennen, sichern, installieren, testen, Paket packen", full), "2": ("Nur testen (NEXUS ist schon installiert)", tests), "3": ("Nur erkennen, verändert nichts", t.identify),
-            "4": ("Akkulaufzeit messen oder auslesen", t.battery), "5": ("Testpaket packen", t.export), "6": ("Alte Firmware zurückspielen", t.restore)}
+    menu = {"1": ("Erkennen, sichern, installieren", setup), "2": ("Testen und Testpaket packen", tests), "3": ("Nur erkennen, verändert nichts", t.identify),
+            "4": ("Akkulaufzeit messen oder auslesen", t.battery), "5": ("Testpaket packen", t.export), "6": ("Alte Firmware wiederherstellen", t.restore)}
+    first = {"installieren": "1", "testen": "2", "wiederherstellen": "6"}.get(a.aktion)
     while True:
-        say("\n" + "\n".join(f"  {k}  {v[0]}" for k, v in menu.items()) + "\n  0  Beenden"); c = ask("Auswahl:")
+        if first: c = first
+        else: say("\n" + "\n".join(f"  {k}  {v[0]}" for k, v in menu.items()) + "\n  0  Beenden"); c = ask("Auswahl:")
         if c == "0": return
         if c not in menu: continue
         try: menu[c][1]()
@@ -325,6 +355,9 @@ def main(argv=None):
         except KeyboardInterrupt: t.note("ABBRUCH durch Benutzer"); say("\nAbgebrochen.")
         except Exception as e:
             import traceback; t.note(traceback.format_exc()); say(f"\nUnerwarteter Fehler: {e}\nEr steht im Protokoll. Menüpunkt 5 packt das Testpaket.")
+            if first:
+                with contextlib.suppress(Exception): t.export()
+        if first: return
 
 
 if __name__ == "__main__": main()

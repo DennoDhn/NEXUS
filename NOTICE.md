@@ -1,10 +1,13 @@
-# Fremde Daten in dieser App
+# Fremde Daten und Software
+
+Der eigene Code steht unter [LICENSE](LICENSE) (All Rights Reserved). Für die folgenden Bestandteile gelten nur ihre eigenen Lizenzen.
 
 | Quelle | Inhalt | Lizenz |
 | --- | --- | --- |
 | [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) | Infrarot-Profile, nur Dateien nach der Umstellung auf CC0 | CC0-1.0 |
 | [SmartIR](https://github.com/smartHomeHub/SmartIR) | Infrarot-Profile für Fernseher und Audio | MIT, Copyright (c) 2019 Vassilis Panos |
 | [infrared-protocols](https://github.com/home-assistant-libs/infrared-protocols) | Tastencodes LG und Samsung | MIT, Copyright (c) 2026 Home Assistant Team |
+| [TweetNaCl.js](https://github.com/dchest/tweetnacl-js) 1.0.3 | Verschlüsselung des Zwischenspeichers (`web/vendor/nacl.cjs`) | Unlicense (gemeinfrei) |
 | oui-data, IEEE | Herstellernamen zu MAC-Adressen | BSD-2-Clause |
 | Nordic Semiconductor bluetooth-numbers-database | Bluetooth-Firmenkennungen | Lizenztext unten |
 

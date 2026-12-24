@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as t:
     print("Abhängigkeiten vollständig:", ", ".join(sorted({n for n, _ in seen})))
     app = root / "app"; app.mkdir()
     for f in ("nexus_tool.py", "nexus-ident.bin", "nexus-probe.bin", "nexus-probe.sha256"): shutil.copy(tools / f, app)
-    for f in ("NEXUS-Start.cmd", "ANLEITUNG.html", "LIZENZEN.txt"): shutil.copy(here / f, root)
+    for f in (*(p.name for p in here.glob("*.cmd")), "ANLEITUNG.html", "LIZENZEN.txt"): shutil.copy(here / f, root)
     longest = max(len(str(p.relative_to(root))) for p in root.rglob("*")); print("längster Pfad", longest)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(root.rglob("*")):

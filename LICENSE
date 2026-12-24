@@ -1,0 +1,17 @@
+Copyright (c) 2026 DennoDhn. All Rights Reserved.
+
+Alle Rechte vorbehalten. Der Quelltext von NEXUS ist öffentlich einsehbar. Ohne schriftliche
+Erlaubnis darf er nicht kopiert, verändert, verbreitet oder in anderen Projekten verwendet werden.
+Rechte, die sich zwingend aus dem Gesetz oder den Nutzungsbedingungen von GitHub ergeben, bleiben
+unberührt.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+Ausnahmen
+---------
+Diese Lizenz gilt nur für den eigenen Code. Es bleiben unberührt:
+
+1. Daten und Software Dritter mit ihren jeweiligen Lizenzen, aufgeführt in NOTICE.md und
+   tools/package/LIZENZEN.txt.
+2. tools/nexus_tool.py steht unter der GNU General Public License, Version 2 oder später
+   (GPL-2.0-or-later), weil es esptool als Bibliothek lädt.

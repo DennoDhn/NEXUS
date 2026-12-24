@@ -1,4 +1,4 @@
-# NEXUS Probe 0.3.1
+# NEXUS Probe 0.3.2
 
 Mess-Firmware für den M5StickC Plus (erste Generation, auch v1.1). ESP-IDF 5.5.7, C, NimBLE.
 **Bestätigt:** Build, Emulator (Start, Befehle, Übertragungsprotokoll, Weboberfläche über Netzwerk). **Nicht bestätigt:** alles mit Funk, Display, Akku, Infrarot.

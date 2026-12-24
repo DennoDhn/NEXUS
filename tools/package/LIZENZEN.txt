@@ -1,3 +1,5 @@
+NEXUS: Copyright (c) 2026 DennoDhn. All Rights Reserved. Ausgenommen ist app\nexus_tool.py (GPL-2.0-or-later, siehe unten).
+
 Enthaltene fremde Software
 
 Python 3.13.17 (runtime): PSF License, Text in runtime\LICENSE.txt, Quelle https://www.python.org
@@ -6,6 +8,7 @@ esptool 5.7.0: GPL-2.0-or-later, unverändert, wird als eigenes Programm aufgeru
   Das Skript app\nexus_tool.py lädt esptool und steht deshalb ebenfalls unter GPL-2.0-or-later.
 Weitere Python-Pakete: Lizenztexte in runtime\Lib\site-packages\*.dist-info
 Firmware: ESP-IDF 5.5.7 (Apache-2.0) mit NimBLE (Apache-2.0), FreeRTOS (MIT), lwIP (BSD); AXP192- und Displaywerte nach M5Stack (MIT); Schrift DejaVu Sans Mono (Bitstream-Vera-Lizenz)
+Verschlüsselung in der Oberfläche: TweetNaCl.js 1.0.3 (Unlicense, gemeinfrei)
 Infrarot-Grundstock: Flipper-IRDB, nur Dateien nach der CC0-Umstellung (CC0-1.0); SmartIR (MIT, Copyright (c) 2019 Vassilis Panos); infrared-protocols (MIT, Copyright (c) 2026 Home Assistant Team); eigene Grundprofile
 
 MIT-Lizenztext für SmartIR und infrared-protocols:

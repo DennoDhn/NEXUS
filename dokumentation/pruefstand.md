@@ -1,4 +1,4 @@
-# Prüfstand 0.3.1
+# Prüfstand 0.3.2
 
 **Auf echter Hardware ist noch nichts gelaufen.** „Emulator“ heißt: echte Firmware in QEMU, Web-App in Chromium, Verbindung über Netzwerk statt Funk.
 
@@ -6,12 +6,13 @@
 | --- | --- | --- | --- |
 | Übertragung ohne Verlust | bestanden | 300 Einträge, 5 Abrisse, 0 verloren | offen |
 | Automatischer Abgleich | bestanden | beide Richtungen, Abriss, Neustart, 1.500 Einträge in Portionen, geleerter Browser | offen |
+| Verschlüsselung | bestanden, Gegenprobe mit OpenSSL | Paket unlesbar, fremdes Handy kann es nicht öffnen | offen |
+| Löschen und Verfall | – | nach Abholung, 7 Tagen, 20 Starts und Stromausfall leer | offen |
 | Sicherung zusammenführen | bestanden | bestanden | offen |
+| Adresswechsel, Abriss der Browser-Datenbank | in Chromium bestanden | – | Safari und Bluefy offen |
 | Infrarot-Codes | bestanden, Vergleich mit Aufnahmen | kein IR-Sender im Emulator | offen |
-| Sichern und Installieren | bestanden | Inhalt Byte für Byte gleich | offen |
+| Sichern, Installieren, Wiederherstellen | bestanden | Inhalt Byte für Byte gleich | offen |
 | Ablehnung falscher Hardware | bestanden | nichts geschrieben | offen |
-| Nur Web-App auf Pages | mit Jekyll 3.10 nachgestellt | – | – |
+| Windows-Paket | siehe Actions „Windows-Paket“ | echtes Windows, emulierter Chip | USB-Treiber und Stick offen |
 | WLAN, Bluetooth, Display, Akku, Ausschalten | – | nicht möglich | offen |
 | Flash-Löschen bei laufendem Funk | – | nicht möglich | offen |
-| Safari und Bluefy | nicht geprüft | nur Chromium | offen |
-| Windows-Werkzeug unter Windows | nicht geprüft | – | offen |
