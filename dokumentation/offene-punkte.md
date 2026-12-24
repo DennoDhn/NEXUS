@@ -1,6 +1,6 @@
 # Offene Punkte für die nächste Fehlerkorrektur
 
-**0.3.2 ist als erste Hardware-Testversion eingefroren** (Tag `v0.3.2`). Bis zum Abschluss der praktischen Tests kommen keine Funktionen hinzu. Hier stehen nur bekannte Fehler und Testergebnisse.
+**0.3.2 ist als erste Hardware-Testversion eingefroren** (Quellstand: Commit `60ebf4c`). Bis zum Abschluss der praktischen Tests kommen keine Funktionen hinzu. Hier stehen nur bekannte Fehler und Testergebnisse.
 
 Maßgeblich für die Tests ist genau dieses Paket:
 
